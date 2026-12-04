@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Kariertes Blatt</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; font-family: Verdana, Geneva, sans-serif; background: #d9dde3; color: #111; height: 100dvh; }
+header { background: #fff; border-bottom: 1px solid #bbb; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); }
+.leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 3px 0; }
+button, .knopf, select { font: 14px Verdana, sans-serif; min-height: 36px; padding: 4px 10px; border: 1px solid #999; border-radius: 8px; background: #f4f4f4; color: #111; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+button[aria-pressed="true"] { background: #0057d8; border-color: #0057d8; color: #fff; }
+button:disabled { opacity: .4; cursor: default; }
+.farbe { width: 36px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #999; }
+.farbe[aria-pressed="true"] { box-shadow: 0 0 0 3px #0057d8; }
+label { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+h1 { font-size: 15px; margin: 0 4px; }
+#status { font-size: 12px; color: #555; margin-left: auto; }
+#zeichen { display: none; }
+#zeichen button { min-width: 36px; justify-content: center; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#aufgabe { flex: none; height: 32%; overflow: auto; background: #fff; border-bottom: 2px solid #888; -webkit-overflow-scrolling: touch; }
+#aufgabeInnen { overflow: hidden; }
+#aufgabe iframe { width: 1070px; height: 700px; border: 0; transform-origin: 0 0; }
+#scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 10px; }
+#blattRahmen { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.3); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+#blattRahmen.text { touch-action: pan-x pan-y; cursor: text; }
+#blattRahmen canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#tinte { cursor: crosshair; }
+#texte { position: absolute; left: 0; top: 0; width: 794px; height: 1123px; transform-origin: 0 0; pointer-events: none; }
+#texte textarea { position: absolute; margin: 0; padding: 0; border: 0; background: transparent; resize: none; overflow: hidden; font: 16px/18.9px Arial, Helvetica, sans-serif; user-select: text; -webkit-user-select: text; }
+.text #texte, .text #texte textarea { pointer-events: auto; }
+.text #texte textarea:focus { outline: 1px dashed #0057d8; }
+#druck { display: none; }
+@media (min-width: 1100px) {
+  main { flex-direction: row; }
+  #aufgabe { width: 42%; height: auto; border-bottom: 0; border-right: 2px solid #888; }
+}
+@media (max-width: 600px) {
+  .leiste { flex-wrap: nowrap; overflow-x: auto; }
+  .leiste > * { flex: none; white-space: nowrap; }
+}
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { height: auto; overflow: visible; display: block; background: #fff; }
+  header, main { display: none !important; }
+  #druck { display: block; }
+  #druck img { display: block; width: 210mm; height: 296.5mm; break-after: page; }
+  #druck img:last-child { break-after: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="leiste">
+    <a class="knopf" id="zurueck" href="gliederung.html">&larr; Zurück</a>
+    <h1 id="titel">Kariertes Blatt</h1>
+    <button id="aufgabeKnopf" aria-pressed="true">Aufgabe zeigen</button>
+    <span id="status" role="status">Lädt …</span>
+  </div>
+  <div class="leiste">
+    <button data-werkzeug="stift" aria-pressed="true">✏️ Stift</button>
+    <button data-werkzeug="radierer" aria-pressed="false">🧽 Radierer</button>
+    <button data-werkzeug="text" aria-pressed="false">⌨️ Tastatur</button>
+    <button class="farbe" data-farbe="#111111" style="background:#111111" aria-label="Schwarz" aria-pressed="true"></button>
+    <button class="farbe" data-farbe="#0b3fbf" style="background:#0b3fbf" aria-label="Blau" aria-pressed="false"></button>
+    <button class="farbe" data-farbe="#c81e1e" style="background:#c81e1e" aria-label="Rot" aria-pressed="false"></button>
+    <button class="farbe" data-farbe="#14823c" style="background:#14823c" aria-label="Grün" aria-pressed="false"></button>
+    <select id="dicke" aria-label="Stiftdicke">
+      <option value="1.2">dünn</option>
+      <option value="2.2" selected>mittel</option>
+      <option value="4">dick</option>
+    </select>
+    <label><input type="checkbox" id="finger" checked> Finger zeichnet</label>
+  </div>
+  <div class="leiste">
+    <button id="undo">↶ Rückgängig</button>
+    <button id="redo">↷ Wiederholen</button>
+    <button id="leeren">Seite leeren</button>
+    <button id="vor" aria-label="Vorige Seite">◀</button>
+    <span id="seite">1 / 1</span>
+    <button id="nach" aria-label="Nächste Seite">▶</button>
+    <button id="neu">+ Seite</button>
+    <button id="kleiner" aria-label="Verkleinern">−</button>
+    <button id="groesser" aria-label="Vergrößern">+</button>
+    <button id="drucken">Drucken / PDF</button>
+  </div>
+  <div class="leiste" id="zeichen"></div>
+</header>
+<main>
+  <div id="aufgabe"><div id="aufgabeInnen"><iframe id="rahmen" title="Aufgabenstellung"></iframe></div></div>
+  <div id="scroll">
+    <div id="blattRahmen">
+      <canvas id="karo"></canvas>
+      <canvas id="tinte"></canvas>
+      <div id="texte"></div>
+    </div>
+  </div>
+</main>
+<div id="druck"></div>
+
+<script>
+(function () {
+'use strict';
+
+var B = 794, H = 1123;          // A4 bei 96 dpi
+var K = B / 210 * 5;            // 5-mm-Kästchen
+var ZEILE = 18.9, SCHRIFT = '16px Arial, Helvetica, sans-serif';
+var $ = function (id) { return document.getElementById(id); };
+
+var kennung = new URLSearchParams(location.search).get('a') || '';
+if (!/^[A-Za-z0-9_]{1,60}$/.test(kennung)) kennung = '';
+var schluessel = kennung || 'frei';
+
+var daten = { seiten: [leereSeite()], aktuell: 0 };
+var werkzeug = 'stift', farbe = '#111111', zoom = 1, massstab = 1;
+var wiederholen = [], strich = null, geladen = false, stiftGesehen = false;
+var zeiger = new Map(), geste = null;
+
+var rahmen = $('blattRahmen'), karo = $('karo'), tinte = $('tinte'), texte = $('texte'), scroll = $('scroll');
+var kctx = karo.getContext('2d'), tctx = tinte.getContext('2d');
+
+function leereSeite() { return { striche: [], texte: [] }; }
+function seite() { return daten.seiten[daten.aktuell]; }
+
+/* ---------- Speichern (IndexedDB, sonst localStorage) ---------- */
+var db = null;
+function oeffneDB() {
+  return new Promise(function (ok) {
+    try {
+      var r = indexedDB.open('mathe-blatt', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('blaetter'); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = function () { ok(null); };
+    } catch (e) { ok(null); }
+  });
+}
+function lade() {
+  return oeffneDB().then(function (d) {
+    db = d;
+    if (!db) {
+      var s = localStorage.getItem('blatt:' + schluessel);
+      return s ? JSON.parse(s) : null;
+    }
+    return new Promise(function (ok, fehler) {
+      var r = db.transaction('blaetter').objectStore('blaetter').get(schluessel);
+      r.onsuccess = function () { ok(r.result || null); };
+      r.onerror = function () { fehler(r.error); };
+    });
+  });
+}
+function speichere() {
+  if (!geladen) return;
+  function ok() { $('status').textContent = 'Auf diesem Gerät gespeichert'; }
+  function nein() { $('status').textContent = '⚠️ Speichern nicht möglich'; }
+  try {
+    if (db) {
+      var t = db.transaction('blaetter', 'readwrite');
+      t.objectStore('blaetter').put(daten, schluessel);
+      t.oncomplete = ok;
+      t.onerror = t.onabort = nein;
+    } else {
+      localStorage.setItem('blatt:' + schluessel, JSON.stringify(daten));
+      ok();
+    }
+  } catch (e) { nein(); }
+}
+
+/* ---------- Zeichnen ---------- */
+function zeichneKaro(ctx) {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, B, H);
+  ctx.strokeStyle = '#b9cfe6';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (var x = 0; x <= B + 0.1; x += K) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (var y = 0; y <= H + 0.1; y += K) { ctx.moveTo(0, y); ctx.lineTo(B, y); }
+  ctx.stroke();
+}
+
+// Ein Abschnitt eines Strichs; i = Index des Punktes. Punkte: [x, y, druck, ...]
+function abschnitt(ctx, s, i) {
+  var p = s.p, n = i * 3;
+  ctx.save();
+  ctx.globalCompositeOperation = s.radieren ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = ctx.fillStyle = s.farbe;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  var w = s.radieren ? s.dicke : s.dicke * (0.4 + p[n + 2] * 1.2);
+  ctx.lineWidth = w;
+  ctx.beginPath();
+  if (i === 0) {
+    ctx.arc(p[0], p[1], w / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    var a = n - 3, v = Math.max(0, n - 6);
+    ctx.moveTo((p[v] + p[a]) / 2, (p[v + 1] + p[a + 1]) / 2);
+    ctx.quadraticCurveTo(p[a], p[a + 1], (p[a] + p[n]) / 2, (p[a + 1] + p[n + 1]) / 2);
+    if (i === p.length / 3 - 1 && s.fertig) ctx.lineTo(p[n], p[n + 1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function zeichneStrich(ctx, s) {
+  for (var i = 0; i < s.p.length / 3; i++) abschnitt(ctx, s, i);
+}
+function neuZeichnen() {
+  tctx.clearRect(0, 0, B, H);
+  seite().striche.forEach(function (s) { zeichneStrich(tctx, s); });
+}
+
+function groesse() {
+  var basis = Math.min(scroll.clientWidth - 20, 900);
+  if (basis <= 0) return;
+  var breite = basis * zoom;
+  massstab = breite / B;
+  rahmen.style.width = breite + 'px';
+  rahmen.style.height = H * massstab + 'px';
+  texte.style.transform = 'scale(' + massstab + ')';
+  // Obergrenze, damit iPads nicht an das Canvas-Limit stoßen
+  var f = Math.min(massstab * (window.devicePixelRatio || 1), Math.sqrt(6e6 / (B * H)));
+  [karo, tinte].forEach(function (c) {
+    c.width = Math.round(B * f);
+    c.height = Math.round(H * f);
+    c.getContext('2d').setTransform(f, 0, 0, f, 0, 0);
+  });
+  zeichneKaro(kctx);
+  neuZeichnen();
+}
+
+/* ---------- Eingabe mit Stift, Finger, Maus ---------- */
+function punkt(e) {
+  var r = rahmen.getBoundingClientRect();
+  var druck = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
+  function rund(v) { return Math.round(v * 10) / 10; }
+  return [rund((e.clientX - r.left) / massstab), rund((e.clientY - r.top) / massstab), Math.round(druck * 100) / 100];
+}
+function fingerListe() {
+  return Array.from(zeiger.values()).filter(function (z) { return z.typ === 'touch'; });
+}
+function mitte(l) {
+  return {
+    x: (l[0].x + l[1].x) / 2, y: (l[0].y + l[1].y) / 2,
+    d: Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y)
+  };
+}
+function strichEnde() {
+  if (!strich) return;
+  strich.s.fertig = true;
+  seite().striche.push(strich.s);
+  wiederholen = [];
+  strich = null;
+  neuZeichnen();
+  knoepfe();
+  speichere();
+}
+function strichAbbrechen() {
+  if (!strich) return;
+  strich = null;
+  neuZeichnen();
+}
+
+rahmen.addEventListener('pointerdown', function (e) {
+  if (!geladen || werkzeug === 'text') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+  if (e.pointerType === 'pen' && !stiftGesehen) {
+    // Ab jetzt ruht die Hand auf dem Blatt, ohne zu malen
+    stiftGesehen = true;
+    $('finger').checked = false;
+  }
+  zeiger.set(e.pointerId, { typ: e.pointerType, x: e.clientX, y: e.clientY });
+  try { rahmen.setPointerCapture(e.pointerId); } catch (x) {}
+
+  if (e.pointerType === 'touch') {
+    if (strich && strich.typ === 'pen') return;
+    var f = fingerListe();
+    if (f.length === 2) {
+      strichAbbrechen();
+      var m = mitte(f);
+      geste = { x: m.x, y: m.y, d: m.d, start: m.d, zoom: zoom };
+      return;
+    }
+    if (f.length > 2 || !$('finger').checked) return;
+  } else if (e.pointerType === 'pen' && strich && strich.typ === 'touch') {
+    strichAbbrechen();
+  }
+  if (strich) return;
+  strich = {
+    id: e.pointerId, typ: e.pointerType,
+    s: { farbe: farbe, dicke: werkzeug === 'radierer' ? 24 : Number($('dicke').value), radieren: werkzeug === 'radierer', p: punkt(e) }
+  };
+  abschnitt(tctx, strich.s, 0);
+});
+
+rahmen.addEventListener('pointermove', function (e) {
+  var z = zeiger.get(e.pointerId);
+  if (!z) return;
+  e.preventDefault();
+  var dx = e.clientX - z.x, dy = e.clientY - z.y;
+  z.x = e.clientX; z.y = e.clientY;
+
+  if (strich && strich.id === e.pointerId) {
+    var liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    if (!liste.length) liste = [e];
+    liste.forEach(function (c) {
+      Array.prototype.push.apply(strich.s.p, punkt(c));
+      abschnitt(tctx, strich.s, strich.s.p.length / 3 - 1);
+    });
+    return;
+  }
+  if (z.typ !== 'touch' || (strich && strich.typ === 'pen')) return;
+  var f = fingerListe();
+  if (geste && f.length === 2) {          // zwei Finger: schieben und zoomen
+    var m = mitte(f);
+    scroll.scrollLeft -= m.x - geste.x;
+    scroll.scrollTop -= m.y - geste.y;
+    geste.x = m.x; geste.y = m.y; geste.d = m.d;
+  } else if (!geste && !$('finger').checked) {
+    scroll.scrollLeft -= dx;
+    scroll.scrollTop -= dy;
+  }
+});
+
+function loslassen(e) {
+  if (!zeiger.delete(e.pointerId)) return;
+  if (strich && strich.id === e.pointerId) strichEnde();
+  if (geste && fingerListe().length < 2) {
+    var faktor = geste.d / geste.start;
+    if (Math.abs(faktor - 1) > 0.12) setzeZoom(geste.zoom * faktor);
+    geste = null;
+  }
+}
+rahmen.addEventListener('pointerup', loslassen);
+rahmen.addEventListener('pointercancel', loslassen);
+
+/* ---------- Tippen ---------- */
+function hoehe(t) {
+  t.style.height = ZEILE + 'px';
+  t.style.height = Math.max(ZEILE, t.scrollHeight) + 'px';
+}
+function textfeld(eintrag) {
+  var t = document.createElement('textarea');
+  t.value = eintrag.wert;
+  t.rows = 1;
+  t.spellcheck = false;
+  t.setAttribute('aria-label', 'Text auf dem Blatt');
+  t.style.left = eintrag.x + 'px';
+  t.style.top = eintrag.y + 'px';
+  t.style.width = (B - eintrag.x - 8) + 'px';
+  // Feld nur so breit wie nötig, damit daneben weiter getippt werden kann
+  function passeBreite() {
+    kctx.save();
+    kctx.font = SCHRIFT;
+    var w = Math.max.apply(null, t.value.split('\n').map(function (z) { return kctx.measureText(z).width; }));
+    kctx.restore();
+    t.style.width = Math.min(B - eintrag.x - 8, Math.max(120, w + 20)) + 'px';
+  }
+  t.addEventListener('input', function () {
+    eintrag.wert = t.value;
+    eintrag.farbe = eintrag.farbe || farbe;
+    passeBreite();
+    hoehe(t);
+    speichere();
+  });
+  t.addEventListener('focus', function () { letztesFeld = t; });
+  t.addEventListener('blur', function () {
+    if (t.value.trim()) return;
+    var l = seite().texte, i = l.indexOf(eintrag);
+    if (i >= 0) l.splice(i, 1);
+    if (letztesFeld === t) letztesFeld = null;
+    t.remove();
+    speichere();
+  });
+  t.style.color = eintrag.farbe;
+  texte.appendChild(t);
+  passeBreite();
+  hoehe(t);
+  return t;
+}
+var letztesFeld = null;
+texte.addEventListener('click', function (e) {
+  if (!geladen || werkzeug !== 'text' || e.target !== texte) return;
+  var r = rahmen.getBoundingClientRect();
+  var x = Math.floor((e.clientX - r.left) / massstab / K) * K;
+  var y = Math.floor((e.clientY - r.top) / massstab / K) * K;
+  var eintrag = { x: Math.min(x + 2, B - 130), y: y, wert: '', farbe: farbe };
+  seite().texte.push(eintrag);
+  textfeld(eintrag).focus();
+});
+
+'√ ² ³ · : ± π ≈ ≠ ≤ ≥ ° α β γ ⇒ ½'.split(' ').forEach(function (z) {
+  var k = document.createElement('button');
+  k.textContent = z;
+  k.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+  k.addEventListener('click', function () {
+    var t = letztesFeld;
+    if (!t || !t.isConnected) return;
+    t.focus();
+    t.setRangeText(z, t.selectionStart, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input'));
+  });
+  $('zeichen').appendChild(k);
+});
+
+/* ---------- Bedienung ---------- */
+function knoepfe() {
+  $('undo').disabled = !seite().striche.length;
+  $('redo').disabled = !wiederholen.length;
+  $('vor').disabled = daten.aktuell === 0;
+  $('nach').disabled = daten.aktuell === daten.seiten.length - 1;
+  $('seite').textContent = (daten.aktuell + 1) + ' / ' + daten.seiten.length;
+}
+function zeigeSeite() {
+  wiederholen = [];
+  letztesFeld = null;
+  texte.textContent = '';
+  seite().texte.slice().forEach(textfeld);
+  neuZeichnen();
+  knoepfe();
+}
+function setzeZoom(z) {
+  zoom = Math.min(3, Math.max(0.5, z));
+  groesse();
+}
+document.querySelectorAll('[data-werkzeug]').forEach(function (k) {
+  k.addEventListener('click', function () {
+    werkzeug = k.dataset.werkzeug;
+    document.querySelectorAll('[data-werkzeug]').forEach(function (a) { a.setAttribute('aria-pressed', a === k); });
+    rahmen.classList.toggle('text', werkzeug === 'text');
+    $('zeichen').style.display = werkzeug === 'text' ? 'flex' : 'none';
+    groesse();
+  });
+});
+document.querySelectorAll('[data-farbe]').forEach(function (k) {
+  k.addEventListener('click', function () {
+    farbe = k.dataset.farbe;
+    document.querySelectorAll('[data-farbe]').forEach(function (a) { a.setAttribute('aria-pressed', a === k); });
+  });
+});
+$('undo').onclick = function () {
+  var s = seite().striche.pop();
+  if (!s) return;
+  wiederholen.push(s);
+  neuZeichnen(); knoepfe(); speichere();
+};
+$('redo').onclick = function () {
+  var s = wiederholen.pop();
+  if (!s) return;
+  seite().striche.push(s);
+  neuZeichnen(); knoepfe(); speichere();
+};
+$('leeren').onclick = function () {
+  if (!confirm('Diese Seite wirklich komplett leeren? Das lässt sich nicht rückgängig machen.')) return;
+  daten.seiten[daten.aktuell] = leereSeite();
+  zeigeSeite(); speichere();
+};
+$('vor').onclick = function () { daten.aktuell--; zeigeSeite(); speichere(); };
+$('nach').onclick = function () { daten.aktuell++; zeigeSeite(); speichere(); };
+$('neu').onclick = function () {
+  daten.seiten.splice(++daten.aktuell, 0, leereSeite());
+  zeigeSeite(); speichere(); scroll.scrollTop = 0;
+};
+$('kleiner').onclick = function () { setzeZoom(zoom / 1.25); };
+$('groesser').onclick = function () { setzeZoom(zoom * 1.25); };
+
+document.addEventListener('keydown', function (e) {
+  if (e.target.tagName === 'TEXTAREA' || !(e.ctrlKey || e.metaKey)) return;
+  var t = e.key.toLowerCase();
+  if (t === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); }
+  if (t === 'y') { e.preventDefault(); $('redo').click(); }
+});
+
+/* ---------- Drucken / als PDF sichern ---------- */
+function umbrechen(ctx, text, breite) {
+  var zeilen = [];
+  text.split('\n').forEach(function (absatz) {
+    var zeile = '';
+    absatz.split(/(\s+)/).forEach(function (wort) {
+      if (zeile && wort.trim() && ctx.measureText(zeile + wort).width > breite) {
+        zeilen.push(zeile);
+        zeile = '';
+      }
+      zeile += wort;
+      while (ctx.measureText(zeile).width > breite && zeile.length > 1) {
+        var n = zeile.length - 1;
+        while (n > 1 && ctx.measureText(zeile.slice(0, n)).width > breite) n--;
+        zeilen.push(zeile.slice(0, n));
+        zeile = zeile.slice(n);
+      }
+    });
+    zeilen.push(zeile);
+  });
+  return zeilen;
+}
+function bild(s) {
+  var f = 2;
+  function leinwand() {
+    var c = document.createElement('canvas');
+    c.width = B * f; c.height = H * f;
+    c.getContext('2d').scale(f, f);
+    return c;
+  }
+  var ganz = leinwand(), nurTinte = leinwand(), g = ganz.getContext('2d');
+  zeichneKaro(g);
+  s.striche.forEach(function (st) { zeichneStrich(nurTinte.getContext('2d'), st); });
+  g.drawImage(nurTinte, 0, 0, B, H);
+  g.font = SCHRIFT;
+  g.textBaseline = 'middle';
+  s.texte.forEach(function (t) {
+    g.fillStyle = t.farbe;
+    umbrechen(g, t.wert, B - t.x - 8).forEach(function (z, i) {
+      g.fillText(z, t.x, t.y + (i + 0.5) * ZEILE);
+    });
+  });
+  return ganz.toDataURL('image/jpeg', 0.92);
+}
+function baueDruck() {
+  var ziel = $('druck');
+  ziel.textContent = '';
+  return Promise.all(daten.seiten.map(function (s) {
+    var i = new Image();
+    i.src = bild(s);
+    ziel.appendChild(i);
+    return i.decode ? i.decode().catch(function () {}) : null;
+  }));
+}
+$('drucken').onclick = function () { baueDruck().then(function () { window.print(); }); };
+window.addEventListener('beforeprint', function () { if (!$('druck').firstChild) baueDruck(); });
+window.addEventListener('afterprint', function () { $('druck').textContent = ''; });
+
+/* ---------- Aufgabenstellung daneben anzeigen ---------- */
+var iframe = $('rahmen');
+function passeAufgabe() {
+  var panel = $('aufgabe');
+  if (!panel.clientWidth) return;
+  var f = Math.max(0.55, Math.min(1, panel.clientWidth / 1070));
+  var h = 700;
+  try { h = iframe.contentDocument.documentElement.scrollHeight || h; } catch (e) {}
+  iframe.style.height = h + 'px';
+  iframe.style.transform = 'scale(' + f + ')';
+  $('aufgabeInnen').style.width = 1070 * f + 'px';
+  $('aufgabeInnen').style.height = h * f + 'px';
+}
+iframe.addEventListener('load', function () {
+  try {
+    var d = iframe.contentDocument;
+    // Kopfleiste und Knöpfe ausblenden, nur die Aufgabe zeigen
+    var kopf = d.getElementById('table1');
+    if (kopf) kopf.style.display = 'none';
+    d.querySelectorAll('a[href$=".html"]').forEach(function (a) {
+      var t = a.closest('table');
+      if (t) t.style.display = 'none';
+    });
+    d.querySelectorAll('.blatt-knopf').forEach(function (a) { a.style.display = 'none'; });
+    d.body.style.backgroundImage = 'none';
+  } catch (e) { /* z. B. bei file:// nicht erlaubt: Seite bleibt vollständig */ }
+  passeAufgabe();
+});
+window.addEventListener('load', passeAufgabe);
+$('aufgabeKnopf').onclick = function () {
+  var p = $('aufgabe'), zeigen = p.style.display === 'none';
+  p.style.display = zeigen ? '' : 'none';
+  this.setAttribute('aria-pressed', zeigen);
+  passeAufgabe(); groesse();
+};
+
+if (kennung) {
+  var name = 'Aufgabe ' + kennung.replace(/_/g, ' ');
+  $('titel').textContent = name;
+  document.title = 'Blatt – ' + name;
+  $('zurueck').href = 'aufgabe_' + kennung + '.html';
+  iframe.src = 'aufgabe_' + kennung + '.html';
+} else {
+  $('aufgabe').style.display = 'none';
+  $('aufgabeKnopf').style.display = 'none';
+}
+
+var letzteBreite = 0;
+window.addEventListener('resize', function () {
+  passeAufgabe();
+  // Nur bei Breitenänderung neu aufbauen (Bildschirmtastatur ändert nur die Höhe)
+  if (scroll.clientWidth !== letzteBreite) { letzteBreite = scroll.clientWidth; groesse(); }
+});
+
+knoepfe();
+lade().then(function (d) {
+  if (d && d.seiten && d.seiten.length) daten = d;
+  geladen = true;
+  $('status').textContent = 'Bereit – wird auf diesem Gerät gespeichert';
+  zeigeSeite();
+  letzteBreite = scroll.clientWidth;
+  groesse();
+}).catch(function () {
+  // Nicht überschreiben, was sich nicht lesen ließ
+  $('status').textContent = '⚠️ Gespeichertes Blatt konnte nicht geladen werden. Bitte neu laden.';
+});
+})();
+</script>
+</body>
+</html>
