@@ -58,6 +58,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     <a class="knopf" id="zurueck" href="gliederung.html">&larr; Zurück</a>
     <h1 id="titel">Kariertes Blatt</h1>
     <button id="aufgabeKnopf" aria-pressed="true">Aufgabe zeigen</button>
+    <select id="inhalt" aria-label="Aufgaben im Heft"></select>
     <span id="status" role="status">Lädt …</span>
   </div>
   <div class="leiste">
@@ -112,7 +113,7 @@ var $ = function (id) { return document.getElementById(id); };
 
 var kennung = new URLSearchParams(location.search).get('a') || '';
 if (!/^[A-Za-z0-9_]{1,60}$/.test(kennung)) kennung = '';
-var schluessel = kennung || 'frei';
+var SCHLUESSEL = 'heft';   // ein gemeinsames Heft für alle Aufgaben
 
 var daten = { seiten: [leereSeite()], aktuell: 0 };
 var werkzeug = 'stift', farbe = '#111111', zoom = 1, massstab = 1;
@@ -122,7 +123,8 @@ var zeiger = new Map(), geste = null;
 var rahmen = $('blattRahmen'), karo = $('karo'), tinte = $('tinte'), texte = $('texte'), scroll = $('scroll');
 var kctx = karo.getContext('2d'), tctx = tinte.getContext('2d');
 
-function leereSeite() { return { striche: [], texte: [] }; }
+function leereSeite() { return { striche: [], texte: [], koepfe: [] }; }
+function aufgabenName(a) { return 'Aufgabe ' + a.replace(/_/g, ' '); }
 function seite() { return daten.seiten[daten.aktuell]; }
 
 /* ---------- Speichern (IndexedDB, sonst localStorage) ---------- */
@@ -137,36 +139,164 @@ function oeffneDB() {
     } catch (e) { ok(null); }
   });
 }
-function lade() {
-  return oeffneDB().then(function (d) {
-    db = d;
-    if (!db) {
-      var s = localStorage.getItem('blatt:' + schluessel);
-      return s ? JSON.parse(s) : null;
-    }
-    return new Promise(function (ok, fehler) {
-      var r = db.transaction('blaetter').objectStore('blaetter').get(schluessel);
-      r.onsuccess = function () { ok(r.result || null); };
-      r.onerror = function () { fehler(r.error); };
+function anfrage(r) {
+  return new Promise(function (ok, fehler) {
+    r.onsuccess = function () { ok(r.result); };
+    r.onerror = function () { fehler(r.error); };
+  });
+}
+function lies(k) {
+  if (db) return anfrage(db.transaction('blaetter').objectStore('blaetter').get(k));
+  return new Promise(function (ok) { ok(JSON.parse(localStorage.getItem('blatt:' + k))); });
+}
+function alleSchluessel() {
+  if (db) return anfrage(db.transaction('blaetter').objectStore('blaetter').getAllKeys());
+  return Promise.resolve(Object.keys(localStorage)
+    .filter(function (k) { return k.indexOf('blatt:') === 0; })
+    .map(function (k) { return k.slice(6); }));
+}
+// Frühere Einzelblätter (eins je Aufgabe) hintereinander ins Heft legen.
+// Die alten Einträge bleiben als Sicherung unangetastet.
+function uebernimmAlte() {
+  return alleSchluessel().then(function (liste) {
+    liste = liste.filter(function (k) { return k !== SCHLUESSEL; }).sort();
+    return Promise.all(liste.map(lies)).then(function (alte) {
+      var seiten = [];
+      alte.forEach(function (alt, n) {
+        var a = liste[n] === 'frei' ? '' : liste[n], erste = true;
+        ((alt && alt.seiten) || []).forEach(function (s) {
+          if (!s.striche.length && !s.texte.length) return;
+          s.striche.concat(s.texte).forEach(function (e) { e.a = a; });
+          s.koepfe = erste && a ? [{ a: a, y: 0 }] : [];
+          erste = false;
+          seiten.push(s);
+        });
+      });
+      return seiten.length ? { seiten: seiten } : null;
     });
   });
 }
+function lade() {
+  var bereit = db ? Promise.resolve(db) : oeffneDB();
+  return bereit.then(function (d) {
+    db = d;
+    return lies(SCHLUESSEL).then(function (heft) { return heft || uebernimmAlte(); });
+  }).then(function (d) {
+    if (d && d.seiten && d.seiten.length) {
+      d.seiten.forEach(function (s) { s.koepfe = s.koepfe || []; });
+      daten.seiten = d.seiten;
+    }
+  });
+}
+var funk = window.BroadcastChannel ? new BroadcastChannel('mathe-blatt') : null;
 function speichere() {
   if (!geladen) return;
-  function ok() { $('status').textContent = 'Auf diesem Gerät gespeichert'; }
+  function ok() {
+    $('status').textContent = 'Auf diesem Gerät gespeichert';
+    if (funk) funk.postMessage('neu');
+  }
   function nein() { $('status').textContent = '⚠️ Speichern nicht möglich'; }
+  var heft = { seiten: daten.seiten };
   try {
     if (db) {
       var t = db.transaction('blaetter', 'readwrite');
-      t.objectStore('blaetter').put(daten, schluessel);
+      t.objectStore('blaetter').put(heft, SCHLUESSEL);
       t.oncomplete = ok;
       t.onerror = t.onabort = nein;
     } else {
-      localStorage.setItem('blatt:' + schluessel, JSON.stringify(daten));
+      localStorage.setItem('blatt:' + SCHLUESSEL, JSON.stringify(heft));
       ok();
     }
   } catch (e) { nein(); }
 }
+
+/* ---------- Überschriften je Aufgabe ---------- */
+function findeKopf(a) {
+  for (var i = 0; i < daten.seiten.length; i++) {
+    var k = daten.seiten[i].koepfe.find(function (x) { return x.a === a; });
+    if (k) return { seite: i, y: k.y };
+  }
+  return null;
+}
+function benutzt(a) {
+  return daten.seiten.some(function (s) {
+    return s.texte.some(function (t) { return t.a === a; }) ||
+      s.striche.some(function (t) { return t.a === a && !t.radieren; });
+  });
+}
+function leer(s) { return !s.striche.length && !s.texte.length && !s.koepfe.length; }
+function unterkante(s) {
+  var y = 0;
+  s.koepfe.forEach(function (k) { y = Math.max(y, k.y + 2 * K); });
+  s.texte.forEach(function (t) { y = Math.max(y, t.y + t.wert.split('\n').length * ZEILE); });
+  s.striche.forEach(function (st) {
+    if (st.radieren) return;
+    for (var i = 1; i < st.p.length; i += 3) y = Math.max(y, st.p[i]);
+  });
+  return y;
+}
+// Zur Überschrift der Aufgabe springen oder unten im Heft eine neue anlegen
+function oeffneAufgabe() {
+  var geaendert = false;
+  // Überschriften nur angeschauter Aufgaben (nichts geschrieben) wieder entfernen
+  daten.seiten.forEach(function (s) {
+    var vorher = s.koepfe.length;
+    s.koepfe = s.koepfe.filter(function (k) { return k.a === kennung || benutzt(k.a); });
+    if (s.koepfe.length !== vorher) geaendert = true;
+  });
+  while (daten.seiten.length > 1 && leer(daten.seiten[daten.seiten.length - 1])) {
+    daten.seiten.pop();
+    geaendert = true;
+  }
+  var ort = kennung ? findeKopf(kennung) : null;
+  if (!ort) {
+    var n = daten.seiten.length - 1, unten = unterkante(daten.seiten[n]);
+    var y = unten ? Math.ceil(unten / K + 1) * K : 0;
+    if (kennung) {
+      if (y > H - 12 * K) { daten.seiten.push(leereSeite()); n++; y = 0; }
+      daten.seiten[n].koepfe.push({ a: kennung, y: y });
+      geaendert = true;
+    }
+    ort = { seite: n, y: kennung ? y : 0 };
+  }
+  daten.aktuell = ort.seite;
+  if (geaendert) speichere();
+  return ort;
+}
+function zeigeInhalt() {
+  var wahl = $('inhalt');
+  wahl.textContent = '';
+  wahl.add(new Option('📒 Im Heft …', ''));
+  daten.seiten.forEach(function (s, i) {
+    s.koepfe.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (k) {
+      wahl.add(new Option('S. ' + (i + 1) + ': ' + aufgabenName(k.a), k.a));
+    });
+  });
+}
+function springe(ort) {
+  daten.aktuell = ort.seite;
+  zeigeSeite();
+  scroll.scrollTop = ort.y * massstab;
+}
+$('inhalt').onchange = function () {
+  var a = this.value;
+  this.value = '';
+  if (!a) return;
+  if (a === kennung) springe(findeKopf(a));
+  else location.search = '?a=' + encodeURIComponent(a);
+};
+// Änderungen aus anderen Tabs übernehmen, damit nichts überschrieben wird
+if (funk) funk.onmessage = function () {
+  if (!geladen) return;
+  lies(SCHLUESSEL).then(function (heft) {
+    if (!heft || strich) return;
+    daten.seiten = heft.seiten;
+    daten.aktuell = Math.min(daten.aktuell, daten.seiten.length - 1);
+    zeigeSeite();
+  });
+};
+// Seite aus dem Zurück-Speicher des Browsers ist veraltet: neu laden
+window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
 
 /* ---------- Zeichnen ---------- */
 function zeichneKaro(ctx) {
@@ -178,6 +308,24 @@ function zeichneKaro(ctx) {
   for (var x = 0; x <= B + 0.1; x += K) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
   for (var y = 0; y <= H + 0.1; y += K) { ctx.moveTo(0, y); ctx.lineTo(B, y); }
   ctx.stroke();
+}
+
+function zeichneKoepfe(ctx, s) {
+  ctx.save();
+  ctx.font = 'bold 14px Arial, Helvetica, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = ctx.strokeStyle = '#00706e';
+  ctx.lineWidth = 1.5;
+  s.koepfe.forEach(function (k) {
+    var y = k.y + K;
+    ctx.fillText(aufgabenName(k.a), K, k.y + K / 2 + 1);
+    ctx.beginPath(); ctx.moveTo(K, y); ctx.lineTo(B - K, y); ctx.stroke();
+  });
+  ctx.restore();
+}
+function zeichneGrund() {
+  zeichneKaro(kctx);
+  zeichneKoepfe(kctx, seite());
 }
 
 // Ein Abschnitt eines Strichs; i = Index des Punktes. Punkte: [x, y, druck, ...]
@@ -225,7 +373,7 @@ function groesse() {
     c.height = Math.round(H * f);
     c.getContext('2d').setTransform(f, 0, 0, f, 0, 0);
   });
-  zeichneKaro(kctx);
+  zeichneGrund();
   neuZeichnen();
 }
 
@@ -289,7 +437,7 @@ rahmen.addEventListener('pointerdown', function (e) {
   if (strich) return;
   strich = {
     id: e.pointerId, typ: e.pointerType,
-    s: { farbe: farbe, dicke: werkzeug === 'radierer' ? 24 : Number($('dicke').value), radieren: werkzeug === 'radierer', p: punkt(e) }
+    s: { a: kennung, farbe: farbe, dicke: werkzeug === 'radierer' ? 24 : Number($('dicke').value), radieren: werkzeug === 'radierer', p: punkt(e) }
   };
   abschnitt(tctx, strich.s, 0);
 });
@@ -385,7 +533,7 @@ texte.addEventListener('click', function (e) {
   var r = rahmen.getBoundingClientRect();
   var x = Math.floor((e.clientX - r.left) / massstab / K) * K;
   var y = Math.floor((e.clientY - r.top) / massstab / K) * K;
-  var eintrag = { x: Math.min(x + 2, B - 130), y: y, wert: '', farbe: farbe };
+  var eintrag = { a: kennung, x: Math.min(x + 2, B - 130), y: y, wert: '', farbe: farbe };
   seite().texte.push(eintrag);
   textfeld(eintrag).focus();
 });
@@ -417,7 +565,9 @@ function zeigeSeite() {
   letztesFeld = null;
   texte.textContent = '';
   seite().texte.slice().forEach(textfeld);
+  zeichneGrund();
   neuZeichnen();
+  zeigeInhalt();
   knoepfe();
 }
 function setzeZoom(z) {
@@ -452,8 +602,10 @@ $('redo').onclick = function () {
   neuZeichnen(); knoepfe(); speichere();
 };
 $('leeren').onclick = function () {
-  if (!confirm('Diese Seite wirklich komplett leeren? Das lässt sich nicht rückgängig machen.')) return;
-  daten.seiten[daten.aktuell] = leereSeite();
+  if (!confirm('Alles auf dieser Seite löschen, auch von anderen Aufgaben? Das lässt sich nicht rückgängig machen.')) return;
+  var neu = leereSeite();
+  neu.koepfe = seite().koepfe;
+  daten.seiten[daten.aktuell] = neu;
   zeigeSeite(); speichere();
 };
 $('vor').onclick = function () { daten.aktuell--; zeigeSeite(); speichere(); };
@@ -504,6 +656,7 @@ function bild(s) {
   }
   var ganz = leinwand(), nurTinte = leinwand(), g = ganz.getContext('2d');
   zeichneKaro(g);
+  zeichneKoepfe(g, s);
   s.striche.forEach(function (st) { zeichneStrich(nurTinte.getContext('2d'), st); });
   g.drawImage(nurTinte, 0, 0, B, H);
   g.font = SCHRIFT;
@@ -567,7 +720,7 @@ $('aufgabeKnopf').onclick = function () {
 };
 
 if (kennung) {
-  var name = 'Aufgabe ' + kennung.replace(/_/g, ' ');
+  var name = aufgabenName(kennung);
   $('titel').textContent = name;
   document.title = 'Blatt – ' + name;
   $('zurueck').href = 'aufgabe_' + kennung + '.html';
@@ -585,13 +738,13 @@ window.addEventListener('resize', function () {
 });
 
 knoepfe();
-lade().then(function (d) {
-  if (d && d.seiten && d.seiten.length) daten = d;
+lade().then(function () {
   geladen = true;
   $('status').textContent = 'Bereit – wird auf diesem Gerät gespeichert';
-  zeigeSeite();
+  var ort = oeffneAufgabe();
   letzteBreite = scroll.clientWidth;
   groesse();
+  springe(ort);
 }).catch(function () {
   // Nicht überschreiben, was sich nicht lesen ließ
   $('status').textContent = '⚠️ Gespeichertes Blatt konnte nicht geladen werden. Bitte neu laden.';
