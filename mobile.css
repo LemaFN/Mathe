@@ -9,7 +9,9 @@ img { max-width: calc(100vw - 20px); height: auto; }
 #table2 > tbody > tr { display: flex; flex-wrap: wrap; gap: 4px; }
 #table1, #table2 { width: auto !important; }
 #table1 > tbody > tr > td, #table2 > tbody > tr > td { display: block; width: auto !important; padding: 0; }
-#table1 img, #table2 img { height: 30px !important; width: auto !important; }
+#table2 img { height: 30px !important; width: auto !important; }
+/* Kopfleiste: vier Knöpfe je Reihe */
+#table1 img { width: calc((100vw - 30px) / 4) !important; height: 26px !important; }
 
 /* Aufgaben, Lösungen, Strategien: Spalten untereinander */
 .stapel #table3 > tbody > tr > td { display: block; width: auto !important; box-sizing: border-box; }
@@ -20,8 +22,14 @@ a.blatt-knopf { padding: 10px 16px !important; }
 /* Startseite */
 .start #table4, .start #table4 > tbody, .start #table4 > tbody > tr { display: flex; flex-wrap: wrap; gap: 4px; width: auto !important; }
 .start #table4 td { display: block; width: auto !important; padding: 0; }
-.start #table4 img { height: 30px; width: auto !important; }
+.start #table4 img { width: calc((100vw - 30px) / 4) !important; height: 26px !important; }
 .start #table2, .start #table2 > tbody, .start #table2 > tbody > tr { display: block; width: 100% !important; }
 .start #table2 > tbody > tr > td { display: block; width: auto !important; text-align: center; }
 .start #table2 img { max-width: calc(100vw - 20px) !important; }
 .start #table2 img[src*="hood_lost_lake"] { height: auto !important; }
+
+/* Gliederung: ein Thema nach dem anderen in voller Breite */
+#table3.gitter { width: 100% !important; table-layout: fixed; }
+#table3.gitter td { width: auto !important; height: 34px; padding: 2px; text-align: center; overflow-wrap: anywhere; }
+#table3.gitter td a { display: block; padding: 6px 0; }
+#table3.gitter td[colspan="5"] { padding: 10px 4px; }
