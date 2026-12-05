@@ -4,7 +4,7 @@ name: Supabase Ping
 
 on:
   schedule:
-    - cron: "17 5,11,17 * * *"   # dreimal täglich (UTC)
+    - cron: "43 */6 * * *"   # alle 6 Stunden (UTC)
   workflow_dispatch:
 
 permissions: {}

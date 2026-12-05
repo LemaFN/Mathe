@@ -18,7 +18,8 @@ button:disabled { opacity: .4; cursor: default; }
 label { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
 h1 { font-size: 15px; margin: 0 4px; }
 #status { font-size: 12px; color: #555; margin-left: auto; }
-#zeichen { display: none; }
+#zeichen, #formen { display: none; }
+#blattRahmen #vorschau { pointer-events: none; }
 #zeichen button { min-width: 36px; justify-content: center; }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #aufgabe { flex: none; height: 32%; overflow: auto; background: #fff; border-bottom: 2px solid #888; -webkit-overflow-scrolling: touch; }
@@ -73,6 +74,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <button data-werkzeug="stift" aria-pressed="true">✏️ Stift</button>
     <button data-werkzeug="radierer" aria-pressed="false">🧽 Radierer</button>
     <button data-werkzeug="text" aria-pressed="false">⌨️ Tastatur</button>
+    <button data-werkzeug="form" aria-pressed="false">📐 Formen</button>
     <button class="farbe" data-farbe="#111111" style="background:#111111" aria-label="Schwarz" aria-pressed="true"></button>
     <button class="farbe" data-farbe="#0b3fbf" style="background:#0b3fbf" aria-label="Blau" aria-pressed="false"></button>
     <button class="farbe" data-farbe="#c81e1e" style="background:#c81e1e" aria-label="Rot" aria-pressed="false"></button>
@@ -92,11 +94,47 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <span id="seite">1 / 1</span>
     <button id="nach" aria-label="Nächste Seite">▶</button>
     <button id="neu">+ Seite</button>
+    <button id="weg">🗑️ Seite löschen</button>
     <button id="kleiner" aria-label="Verkleinern">−</button>
     <button id="groesser" aria-label="Vergrößern">+</button>
     <button id="drucken">Drucken / PDF</button>
   </div>
   <div class="leiste" id="zeichen"></div>
+  <div class="leiste" id="formen">
+    <select id="form" aria-label="Form wählen">
+      <optgroup label="Geraden und Geometrie">
+        <option value="strecke">Strecke (Lineal)</option>
+        <option value="gerade">Gerade</option>
+        <option value="pfeil">Pfeil / Vektor</option>
+        <option value="rechteck">Rechteck</option>
+        <option value="kreis">Kreis</option>
+        <option value="dreieck">Dreieck (3 Ecken antippen)</option>
+        <option value="winkel">Winkel messen</option>
+      </optgroup>
+      <optgroup label="Trigonometrie">
+        <option value="rechtwinklig">Rechtwinkliges Dreieck</option>
+        <option value="einheitskreis">Einheitskreis</option>
+        <option value="sinus">Sinuskurve</option>
+        <option value="kosinus">Kosinuskurve</option>
+      </optgroup>
+      <optgroup label="Funktionen">
+        <option value="koordinaten">Koordinatensystem</option>
+      </optgroup>
+      <optgroup label="Stereometrie (Körper)">
+        <option value="wuerfel">Würfel</option>
+        <option value="quader">Quader</option>
+        <option value="prisma">Prisma</option>
+        <option value="pyramide">Pyramide</option>
+        <option value="zylinder">Zylinder</option>
+        <option value="kegel">Kegel</option>
+        <option value="kugel">Kugel</option>
+      </optgroup>
+    </select>
+    <button id="funktion">f(x) zeichnen</button>
+    <label><input type="checkbox" id="rasten" checked> Einrasten</label>
+    <label><input type="checkbox" id="masse" checked> Maße</label>
+    <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
+  </div>
 </header>
 <main>
   <div id="aufgabe"><div id="aufgabeInnen"><iframe id="rahmen" title="Aufgabenstellung"></iframe></div></div>
@@ -104,6 +142,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <div id="blattRahmen">
       <canvas id="karo"></canvas>
       <canvas id="tinte"></canvas>
+      <canvas id="vorschau"></canvas>
       <div id="texte"></div>
     </div>
   </div>
@@ -137,6 +176,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
   <p id="kMeldung" role="alert"></p>
 </dialog>
 
+<script src="formen.js"></script>
 <script src="heft-sync.js"></script>
 <script>
 (function () {
@@ -153,13 +193,14 @@ if (!/^[A-Za-z0-9_]{1,60}$/.test(kennung)) kennung = '';
 var Sync = window.HeftSync || null;
 var SCHLUESSEL = Sync ? Sync.schluessel : 'heft';
 
-var daten = { seiten: [leereSeite()], aktuell: 0 };
+var daten = { seiten: [leereSeite()], geloescht: [], aktuell: 0 };
+var ecken = [];                  // angetippte Ecken eines Dreiecks
 var werkzeug = 'stift', farbe = '#111111', zoom = 1, massstab = 1;
 var wiederholen = [], strich = null, geladen = false, stiftGesehen = false;
 var zeiger = new Map(), geste = null;
 
 var rahmen = $('blattRahmen'), karo = $('karo'), tinte = $('tinte'), texte = $('texte'), scroll = $('scroll');
-var kctx = karo.getContext('2d'), tctx = tinte.getContext('2d');
+var kctx = karo.getContext('2d'), tctx = tinte.getContext('2d'), vorschau = $('vorschau'), vctx = vorschau.getContext('2d');
 
 function neueId() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
 function leereSeite() { return { id: neueId(), striche: [], texte: [], koepfe: [] }; }
@@ -221,6 +262,7 @@ function lade() {
     db = d;
     return lies(SCHLUESSEL).then(function (heft) { return heft || (SCHLUESSEL === 'heft' ? uebernimmAlte() : null); });
   }).then(function (d) {
+    daten.geloescht = (d && d.geloescht) || [];
     if (d && d.seiten && d.seiten.length) {
       d.seiten.forEach(function (s) { s.koepfe = s.koepfe || []; s.id = s.id || neueId(); });
       daten.seiten = d.seiten;
@@ -248,7 +290,7 @@ function entferne(schluessel) {
   return anfrage(db.transaction('blaetter', 'readwrite').objectStore('blaetter').delete(schluessel));
 }
 function speichereLokal() {
-  return schreibe(SCHLUESSEL, { seiten: daten.seiten }).then(function () {
+  return schreibe(SCHLUESSEL, { seiten: daten.seiten, geloescht: daten.geloescht }).then(function () {
     if (funk) funk.postMessage(SCHLUESSEL);
   });
 }
@@ -269,6 +311,7 @@ function planeAbgleich(ms) {
 function beschaeftigt() { return !!strich || zeiger.size > 0; }
 var app = {
   seiten: function () { return daten.seiten; },
+  geloescht: function () { return daten.geloescht; },
   neueId: neueId,
   speichereLokal: speichereLokal,
   beschaeftigt: beschaeftigt,
@@ -292,7 +335,7 @@ function abgleich() {
   var tippt = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
   if (beschaeftigt() || (tippt && Date.now() - letzteEingabe < 2500)) { planeAbgleich(3000); return Promise.resolve(false); }
   laeuft = Sync.gleicheAb(app).then(function () {
-    var offen = daten.seiten.some(Sync.offen);
+    var offen = daten.seiten.some(Sync.offen) || daten.geloescht.length > 0;
     $('status').textContent = offen ? 'Gespeichert, wird synchronisiert …' : '☁️ Synchronisiert';
     if (offen) planeAbgleich(3000);
     return !offen;
@@ -361,7 +404,7 @@ function uebernimmInsKonto(konto) {
     mit.forEach(function (x) {
       seiten.push({ id: neueId(), striche: x.striche, texte: x.texte, koepfe: x.koepfe });
     });
-    return schreibe(ziel, { seiten: seiten });
+    return schreibe(ziel, { seiten: seiten, geloescht: (heft && heft.geloescht) || [] });
   }).then(function () { return schreibe('heft', { seiten: [] }); });
 }
 
@@ -479,6 +522,7 @@ if (funk) funk.onmessage = function (e) {
   lies(SCHLUESSEL).then(function (heft) {
     if (!heft || strich) return;
     daten.seiten = heft.seiten;
+    daten.geloescht = heft.geloescht || [];
     daten.aktuell = Math.min(daten.aktuell, daten.seiten.length - 1);
     zeigeSeite();
   });
@@ -539,6 +583,7 @@ function abschnitt(ctx, s, i) {
   ctx.restore();
 }
 function zeichneStrich(ctx, s) {
+  if (s.form) { if (window.Formen) Formen.zeichne(ctx, s); return; }
   for (var i = 0; i < s.p.length / 3; i++) abschnitt(ctx, s, i);
 }
 function neuZeichnen() {
@@ -556,7 +601,7 @@ function groesse() {
   texte.style.transform = 'scale(' + massstab + ')';
   // Obergrenze, damit iPads nicht an das Canvas-Limit stoßen
   var f = Math.min(massstab * (window.devicePixelRatio || 1), Math.sqrt(6e6 / (B * H)));
-  [karo, tinte].forEach(function (c) {
+  [karo, tinte, vorschau].forEach(function (c) {
     c.width = Math.round(B * f);
     c.height = Math.round(H * f);
     c.getContext('2d').setTransform(f, 0, 0, f, 0, 0);
@@ -564,6 +609,78 @@ function groesse() {
   zeichneGrund();
   neuZeichnen();
 }
+
+/* ---------- Formen ---------- */
+function raste(p) {
+  var r = K / 2;
+  return $('rasten').checked ? [Math.round(p[0] / r) * r, Math.round(p[1] / r) * r] : [p[0], p[1]];
+}
+function baueForm(art, a, b) {
+  var g = [a[0], a[1], b[0], b[1]], klein = Math.hypot(b[0] - a[0], b[1] - a[1]) < 12;
+  if (art === 'koordinaten') {
+    // Nur angetippt: Standardgröße von -5 bis 5 cm um den Punkt
+    var r = 10.5 * K;
+    if (klein) g = [a[0] - r, a[1] - r, a[0] + r, a[1] + r];
+    var o = klein ? a : [Math.round((g[0] + g[2]) / 2 / K) * K, Math.round((g[1] + g[3]) / 2 / K) * K];
+    g.push(o[0], o[1]);
+  } else if (klein) return null;
+  return fertigeForm(art, g);
+}
+function fertigeForm(art, g) {
+  return { a: kennung, form: art, g: g.map(function (v) { return Math.round(v * 10) / 10; }),
+    farbe: farbe, dicke: Number($('dicke').value), masse: $('masse').checked, p: Formen.grenzen(art, g) };
+}
+function leereVorschau() { vctx.clearRect(0, 0, B, H); }
+function zeigeVorschau(form) {
+  leereVorschau();
+  if (form) Formen.zeichne(vctx, form);
+  ecken.forEach(function (p) { vctx.fillStyle = farbe; vctx.beginPath(); vctx.arc(p[0], p[1], 4, 0, Math.PI * 2); vctx.fill(); });
+}
+function vorschauVon(a, b) {
+  if ($('form').value === 'dreieck') {
+    if (ecken.length === 2) return fertigeForm('dreieck', [ecken[0][0], ecken[0][1], ecken[1][0], ecken[1][1], b[0], b[1]]);
+    return fertigeForm('strecke', [(ecken[0] || b)[0], (ecken[0] || b)[1], b[0], b[1]]);
+  }
+  return baueForm($('form').value, a, b);
+}
+function formEnde(a, b) {
+  var form = null;
+  if ($('form').value === 'dreieck') {
+    ecken.push(b);
+    if (ecken.length === 3) {
+      form = fertigeForm('dreieck', [].concat(ecken[0], ecken[1], ecken[2]));
+      ecken = [];
+    }
+    $('hinweis').textContent = ecken.length ? 'Noch ' + (3 - ecken.length) + ' Ecke(n) antippen' : 'Auf dem Blatt ziehen';
+  } else form = baueForm($('form').value, a, b);
+  zeigeVorschau();
+  if (form) uebernimm(form);
+}
+function uebernimm(s) {
+  seite().striche.push(s);
+  wiederholen = [];
+  neuZeichnen(); knoepfe(); speichere();
+}
+function formZuruecksetzen() {
+  ecken = [];
+  leereVorschau();
+  var art = $('form').value;
+  $('hinweis').textContent = art === 'dreieck' ? 'Nacheinander 3 Ecken antippen'
+    : art === 'kreis' || art === 'einheitskreis' ? 'Vom Mittelpunkt nach außen ziehen'
+    : art === 'winkel' ? 'Vom Scheitel aus ziehen'
+    : art === 'koordinaten' ? 'Rahmen ziehen oder Ursprung antippen' : 'Auf dem Blatt ziehen';
+}
+$('form').onchange = formZuruecksetzen;
+$('funktion').onclick = function () {
+  var systeme = seite().striche.filter(function (s) { return s.form === 'koordinaten'; });
+  if (!systeme.length) { alert('Zeichne zuerst ein Koordinatensystem (unter „Funktionen“).'); return; }
+  var term = prompt('Funktionsterm, z. B. 2x+1 oder x²-4x+3\ny =');
+  if (!term || !term.trim()) return;
+  try { Formen.pruefeTerm(term); } catch (e) { alert(e.message); return; }
+  var k = systeme[systeme.length - 1];
+  uebernimm({ a: kennung, form: 'funktion', g: k.g, term: term.trim().slice(0, 80), farbe: farbe,
+    dicke: Number($('dicke').value), p: k.p });
+};
 
 /* ---------- Eingabe mit Stift, Finger, Maus ---------- */
 function punkt(e) {
@@ -583,6 +700,12 @@ function mitte(l) {
 }
 function strichEnde() {
   if (!strich) return;
+  if (strich.form) {
+    var von = strich.von, bis = strich.bis;
+    strich = null;
+    formEnde(von, bis);
+    return;
+  }
   strich.s.fertig = true;
   seite().striche.push(strich.s);
   wiederholen = [];
@@ -594,6 +717,7 @@ function strichEnde() {
 function strichAbbrechen() {
   if (!strich) return;
   strich = null;
+  zeigeVorschau();
   neuZeichnen();
 }
 
@@ -623,6 +747,12 @@ rahmen.addEventListener('pointerdown', function (e) {
     strichAbbrechen();
   }
   if (strich) return;
+  if (werkzeug === 'form') {
+    var start = raste(punkt(e));
+    strich = { id: e.pointerId, typ: e.pointerType, form: true, von: start, bis: start };
+    zeigeVorschau(vorschauVon(start, start));
+    return;
+  }
   strich = {
     id: e.pointerId, typ: e.pointerType,
     s: { a: kennung, farbe: farbe, dicke: werkzeug === 'radierer' ? 24 : Number($('dicke').value), radieren: werkzeug === 'radierer', p: punkt(e) }
@@ -637,6 +767,11 @@ rahmen.addEventListener('pointermove', function (e) {
   var dx = e.clientX - z.x, dy = e.clientY - z.y;
   z.x = e.clientX; z.y = e.clientY;
 
+  if (strich && strich.id === e.pointerId && strich.form) {
+    strich.bis = raste(punkt(e));
+    zeigeVorschau(vorschauVon(strich.von, strich.bis));
+    return;
+  }
   if (strich && strich.id === e.pointerId) {
     var liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     if (!liste.length) liste = [e];
@@ -663,7 +798,11 @@ rahmen.addEventListener('pointermove', function (e) {
 
 function loslassen(e) {
   if (!zeiger.delete(e.pointerId)) return;
-  if (strich && strich.id === e.pointerId) strichEnde();
+  if (strich && strich.id === e.pointerId) {
+    // Vom System abgebrochene Berührung erzeugt keine Form
+    if (strich.form && e.type === 'pointercancel') strichAbbrechen();
+    else strichEnde();
+  }
   if (geste && fingerListe().length < 2) {
     var faktor = geste.d / geste.start;
     if (Math.abs(faktor - 1) > 0.12) setzeZoom(geste.zoom * faktor);
@@ -754,6 +893,8 @@ function knoepfe() {
 function zeigeSeite() {
   wiederholen = [];
   letztesFeld = null;
+  ecken = [];
+  leereVorschau();
   texte.textContent = '';
   seite().texte.slice().forEach(textfeld);
   zeichneGrund();
@@ -771,6 +912,8 @@ document.querySelectorAll('[data-werkzeug]').forEach(function (k) {
     document.querySelectorAll('[data-werkzeug]').forEach(function (a) { a.setAttribute('aria-pressed', a === k); });
     rahmen.classList.toggle('text', werkzeug === 'text');
     $('zeichen').style.display = werkzeug === 'text' ? 'flex' : 'none';
+    $('formen').style.display = werkzeug === 'form' ? 'flex' : 'none';
+    formZuruecksetzen();
     groesse();
   });
 });
@@ -803,6 +946,15 @@ $('nach').onclick = function () { daten.aktuell++; zeigeSeite(); speichere(); };
 $('neu').onclick = function () {
   daten.seiten.splice(++daten.aktuell, 0, leereSeite());
   zeigeSeite(); speichere(); scroll.scrollTop = 0;
+};
+$('weg').onclick = function () {
+  if (!geladen || !confirm('Seite ' + (daten.aktuell + 1) + ' endgültig löschen? Das lässt sich nicht rückgängig machen.')) return;
+  var s = seite();
+  if (s.basis > 0) daten.geloescht.push({ id: s.id, basis: s.basis });   // auch im Konto löschen
+  daten.seiten.splice(daten.aktuell, 1);
+  if (!daten.seiten.length) daten.seiten.push(leereSeite());
+  daten.aktuell = Math.min(daten.aktuell, daten.seiten.length - 1);
+  zeigeSeite(); speichere();
 };
 $('kleiner').onclick = function () { setzeZoom(zoom / 1.25); };
 $('groesser').onclick = function () { setzeZoom(zoom * 1.25); };
@@ -878,12 +1030,16 @@ var iframe = $('rahmen');
 function passeAufgabe() {
   var panel = $('aufgabe');
   if (!panel.clientWidth) return;
-  var f = Math.max(0.55, Math.min(1, panel.clientWidth / 1070));
+  // Auf dem Handy bricht die Aufgabenseite selbst um (mobile.css)
+  var handy = Math.min(screen.width, screen.height) < 600;
+  var breite = handy ? panel.clientWidth : 1070;
+  var f = handy ? 1 : Math.max(0.55, Math.min(1, panel.clientWidth / 1070));
+  iframe.style.width = breite + 'px';
   var h = 700;
   try { h = iframe.contentDocument.documentElement.scrollHeight || h; } catch (e) {}
   iframe.style.height = h + 'px';
   iframe.style.transform = 'scale(' + f + ')';
-  $('aufgabeInnen').style.width = 1070 * f + 'px';
+  $('aufgabeInnen').style.width = breite * f + 'px';
   $('aufgabeInnen').style.height = h * f + 'px';
 }
 iframe.addEventListener('load', function () {

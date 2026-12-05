@@ -144,10 +144,21 @@ function gleicheAb(app) {
     });
   }
   function holen() {
-    return tabelle('?select=id,version&user_id=eq.' + kid).then(function (liste) {
-      var lokal = {};
+    return tabelle('?select=id,version,weg:inhalt->geloescht&user_id=eq.' + kid).then(function (liste) {
+      var lokal = {}, server = {}, vorgemerkt = {};
       app.seiten().forEach(function (s) { lokal[s.id] = s; });
-      var ids = liste.filter(function (r) { return !lokal[r.id] || r.version > (lokal[r.id].basis || 0); })
+      liste.forEach(function (r) { server[r.id] = r; });
+      // Hier gelöscht, inzwischen anderswo geändert: Änderung behalten, Seite kommt zurück
+      var loeschen = app.geloescht();
+      for (var i = loeschen.length - 1; i >= 0; i--) {
+        var r = server[loeschen[i].id];
+        if (!r || r.version > loeschen[i].basis) loeschen.splice(i, 1);
+        else vorgemerkt[loeschen[i].id] = true;
+      }
+      var ids = liste.filter(function (r) {
+        if (vorgemerkt[r.id] || (r.weg && !lokal[r.id])) return false;
+        return !lokal[r.id] || r.version > (lokal[r.id].basis || 0);
+      })
         .map(function (r) { return r.id; });
       if (!ids.length) return;
       return tabelle('?select=id,position,inhalt,version&user_id=eq.' + kid + '&id=in.(' + ids.map(encodeURIComponent).join(',') + ')')
@@ -160,6 +171,15 @@ function gleicheAb(app) {
     var nochNie = !seiten.some(function (s) { return s.basis > 0; });
     if (!nochNie) vergibPositionen(seiten);   // neu eingefügte Seiten behalten ihren Platz
     zeilen.forEach(function (z) {
+      if (z.inhalt.geloescht) {               // auf einem anderen Gerät gelöscht
+        var n = seiten.findIndex(function (s) { return s.id === z.id; });
+        if (n < 0) return;
+        var weg = seiten[n];
+        if (offen(weg)) { weg.id = app.neueId(); weg.basis = 0; weg.sync = ''; }   // hier noch geändert: behalten
+        else seiten.splice(n, 1);
+        geaendert.push(z.id);
+        return;
+      }
       var neu = {
         id: z.id, pos: z.position, basis: z.version,
         striche: z.inhalt.striche || [], texte: z.inhalt.texte || [], koepfe: z.inhalt.koepfe || []
@@ -209,6 +229,18 @@ function gleicheAb(app) {
         });
       });
     }, Promise.resolve()).then(function () {
+      return app.geloescht().slice().reduce(function (kette, e) {
+        return kette.then(function () {
+          return tabelle('?user_id=eq.' + kid + '&id=eq.' + encodeURIComponent(e.id) + '&version=eq.' + e.basis,
+            { method: 'PATCH', body: { inhalt: { geloescht: true }, version: e.basis + 1 }, prefer: 'return=representation' })
+            .then(function (antwort) {
+              if (!antwort || !antwort.length) { kollision = true; return; }
+              var l = app.geloescht(), i = l.findIndex(function (x) { return x.id === e.id; });
+              if (i >= 0) l.splice(i, 1);
+            });
+        });
+      }, Promise.resolve());
+    }).then(function () {
       if (zuGross) throw new Error('Eine Seite ist zu voll zum Hochladen. Nimm eine neue Seite.');
       return kollision;
     });

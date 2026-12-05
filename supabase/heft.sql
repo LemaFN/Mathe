@@ -25,7 +25,9 @@ create policy "eigene Seiten löschen" on public.heft_seiten for delete to authe
 create function public.heft_seiten_grenze() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if (select count(*) from public.heft_seiten where user_id = new.user_id) >= 200 then
+  -- gelöschte Seiten bleiben als Vermerk stehen und zählen nur für die zweite Grenze
+  if (select count(*) from public.heft_seiten where user_id = new.user_id and not inhalt ? 'geloescht') >= 200
+     or (select count(*) from public.heft_seiten where user_id = new.user_id) >= 2000 then
     raise exception 'Höchstens 200 Seiten je Heft' using errcode = 'check_violation';
   end if;
   return new;
