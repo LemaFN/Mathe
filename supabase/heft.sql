@@ -41,3 +41,9 @@ create table public.heft_registrierungen (
 );
 alter table public.heft_registrierungen enable row level security;
 revoke all on public.heft_registrierungen from anon, authenticated;
+
+-- Für den GitHub-Workflow "Supabase Ping": liefert nur die Uhrzeit
+create function public.heft_ping() returns timestamptz
+language sql stable set search_path = '' as $$ select now() $$;
+revoke all on function public.heft_ping() from public, authenticated;
+grant execute on function public.heft_ping() to anon;
