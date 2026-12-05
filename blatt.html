@@ -34,6 +34,13 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .text #texte, .text #texte textarea { pointer-events: auto; }
 .text #texte textarea:focus { outline: 1px dashed #0057d8; }
 #druck { display: none; }
+dialog { width: min(420px, calc(100vw - 24px)); border: 1px solid #888; border-radius: 12px; padding: 16px; font-size: 14px; }
+dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog form label { display: block; margin: 8px 0; }
+dialog input { display: block; width: 100%; margin-top: 3px; padding: 8px; font: 16px Verdana, sans-serif; border: 1px solid #999; border-radius: 8px; }
+dialog .leiste { flex-wrap: wrap; overflow: visible; }
+.klein { font-size: 12px; color: #555; }
+#kMeldung { color: #b00020; margin: 8px 0 0; }
 @media (min-width: 1100px) {
   main { flex-direction: row; }
   #aufgabe { width: 42%; height: auto; border-bottom: 0; border-right: 2px solid #888; }
@@ -45,7 +52,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 @media print {
   @page { size: A4; margin: 0; }
   html, body { height: auto; overflow: visible; display: block; background: #fff; }
-  header, main { display: none !important; }
+  header, main, dialog { display: none !important; }
   #druck { display: block; }
   #druck img { display: block; width: 210mm; height: 296.5mm; break-after: page; }
   #druck img:last-child { break-after: auto; }
@@ -59,6 +66,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     <h1 id="titel">Kariertes Blatt</h1>
     <button id="aufgabeKnopf" aria-pressed="true">Aufgabe zeigen</button>
     <select id="inhalt" aria-label="Aufgaben im Heft"></select>
+    <button id="kontoKnopf">👤 Anmelden</button>
     <span id="status" role="status">Lädt …</span>
   </div>
   <div class="leiste">
@@ -102,6 +110,34 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 </main>
 <div id="druck"></div>
 
+<dialog id="kontoDialog">
+  <form id="anmeldeForm">
+    <h2>Heft-Konto</h2>
+    <p>Mit einem Konto hast du dein Heft auf mehreren Geräten. Ohne Konto bleibt es nur auf diesem Gerät.</p>
+    <label>Benutzername<input id="kName" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required></label>
+    <label>Passwort (mindestens 8 Zeichen)<input id="kPasswort" type="password" autocomplete="current-password" maxlength="72" required></label>
+    <p class="klein">Nimm nicht deinen echten Namen und kein Passwort, das du woanders benutzt (auch nicht das Schul-Passwort). Ein vergessenes Passwort kann nicht zurückgesetzt werden. <a href="datenschutz-heft.html" target="_blank">Datenschutz</a></p>
+    <div class="leiste">
+      <button type="submit" value="anmelden">Anmelden</button>
+      <button type="submit" value="neu">Neues Konto erstellen</button>
+      <button type="button" class="zu">Schließen</button>
+    </div>
+  </form>
+  <div id="kontoAn">
+    <h2>Heft-Konto</h2>
+    <p>Angemeldet als <b id="kWer"></b></p>
+    <p class="klein">Auf einem geteilten Gerät (z. B. Schul-iPad) bitte am Ende abmelden.</p>
+    <div class="leiste">
+      <button type="button" id="kSync">Jetzt synchronisieren</button>
+      <button type="button" id="kAb">Abmelden</button>
+      <button type="button" class="zu">Schließen</button>
+    </div>
+    <div class="leiste"><button type="button" id="kLoeschen">Konto und Online-Heft löschen</button></div>
+  </div>
+  <p id="kMeldung" role="alert"></p>
+</dialog>
+
+<script src="heft-sync.js"></script>
 <script>
 (function () {
 'use strict';
@@ -113,7 +149,9 @@ var $ = function (id) { return document.getElementById(id); };
 
 var kennung = new URLSearchParams(location.search).get('a') || '';
 if (!/^[A-Za-z0-9_]{1,60}$/.test(kennung)) kennung = '';
-var SCHLUESSEL = 'heft';   // ein gemeinsames Heft für alle Aufgaben
+// Ein gemeinsames Heft für alle Aufgaben; jedes Konto hat auf dem Gerät sein eigenes
+var Sync = window.HeftSync || null;
+var SCHLUESSEL = Sync ? Sync.schluessel : 'heft';
 
 var daten = { seiten: [leereSeite()], aktuell: 0 };
 var werkzeug = 'stift', farbe = '#111111', zoom = 1, massstab = 1;
@@ -123,7 +161,8 @@ var zeiger = new Map(), geste = null;
 var rahmen = $('blattRahmen'), karo = $('karo'), tinte = $('tinte'), texte = $('texte'), scroll = $('scroll');
 var kctx = karo.getContext('2d'), tctx = tinte.getContext('2d');
 
-function leereSeite() { return { striche: [], texte: [], koepfe: [] }; }
+function neueId() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+function leereSeite() { return { id: neueId(), striche: [], texte: [], koepfe: [] }; }
 function aufgabenName(a) { return 'Aufgabe ' + a.replace(/_/g, ' '); }
 function seite() { return daten.seiten[daten.aktuell]; }
 
@@ -159,7 +198,7 @@ function alleSchluessel() {
 // Die alten Einträge bleiben als Sicherung unangetastet.
 function uebernimmAlte() {
   return alleSchluessel().then(function (liste) {
-    liste = liste.filter(function (k) { return k !== SCHLUESSEL; }).sort();
+    liste = liste.filter(function (k) { return k !== 'heft' && k.indexOf('heft:') !== 0; }).sort();
     return Promise.all(liste.map(lies)).then(function (alte) {
       var seiten = [];
       alte.forEach(function (alt, n) {
@@ -180,35 +219,183 @@ function lade() {
   var bereit = db ? Promise.resolve(db) : oeffneDB();
   return bereit.then(function (d) {
     db = d;
-    return lies(SCHLUESSEL).then(function (heft) { return heft || uebernimmAlte(); });
+    return lies(SCHLUESSEL).then(function (heft) { return heft || (SCHLUESSEL === 'heft' ? uebernimmAlte() : null); });
   }).then(function (d) {
     if (d && d.seiten && d.seiten.length) {
-      d.seiten.forEach(function (s) { s.koepfe = s.koepfe || []; });
+      d.seiten.forEach(function (s) { s.koepfe = s.koepfe || []; s.id = s.id || neueId(); });
       daten.seiten = d.seiten;
     }
   });
 }
 var funk = window.BroadcastChannel ? new BroadcastChannel('mathe-blatt') : null;
+function schreibe(schluessel, heft) {
+  return new Promise(function (ok, fehler) {
+    try {
+      if (db) {
+        var t = db.transaction('blaetter', 'readwrite');
+        t.objectStore('blaetter').put(heft, schluessel);
+        t.oncomplete = function () { ok(); };
+        t.onerror = t.onabort = function () { fehler(t.error); };
+      } else {
+        localStorage.setItem('blatt:' + schluessel, JSON.stringify(heft));
+        ok();
+      }
+    } catch (e) { fehler(e); }
+  });
+}
+function entferne(schluessel) {
+  if (!db) { localStorage.removeItem('blatt:' + schluessel); return Promise.resolve(); }
+  return anfrage(db.transaction('blaetter', 'readwrite').objectStore('blaetter').delete(schluessel));
+}
+function speichereLokal() {
+  return schreibe(SCHLUESSEL, { seiten: daten.seiten }).then(function () {
+    if (funk) funk.postMessage(SCHLUESSEL);
+  });
+}
 function speichere() {
   if (!geladen) return;
-  function ok() {
-    $('status').textContent = 'Auf diesem Gerät gespeichert';
-    if (funk) funk.postMessage('neu');
-  }
-  function nein() { $('status').textContent = '⚠️ Speichern nicht möglich'; }
-  var heft = { seiten: daten.seiten };
-  try {
-    if (db) {
-      var t = db.transaction('blaetter', 'readwrite');
-      t.objectStore('blaetter').put(heft, SCHLUESSEL);
-      t.oncomplete = ok;
-      t.onerror = t.onabort = nein;
-    } else {
-      localStorage.setItem('blatt:' + SCHLUESSEL, JSON.stringify(heft));
-      ok();
-    }
-  } catch (e) { nein(); }
+  speichereLokal().then(function () {
+    if (!Sync || !Sync.konto) $('status').textContent = 'Auf diesem Gerät gespeichert';
+    else { $('status').textContent = 'Gespeichert, wird synchronisiert …'; planeAbgleich(3000); }
+  }, function () { $('status').textContent = '⚠️ Speichern nicht möglich'; });
 }
+
+/* ---------- Abgleich mit dem Konto ---------- */
+var abgleichUhr = null, laeuft = null;
+function planeAbgleich(ms) {
+  clearTimeout(abgleichUhr);
+  abgleichUhr = setTimeout(abgleich, ms);
+}
+function beschaeftigt() { return !!strich || zeiger.size > 0; }
+var app = {
+  seiten: function () { return daten.seiten; },
+  neueId: neueId,
+  speichereLokal: speichereLokal,
+  beschaeftigt: beschaeftigt,
+  // Stand vom Server einsetzen; die angezeigte Seite nur neu aufbauen, wenn sie sich geändert hat
+  uebernehme: function (seiten, geaendert) {
+    var vorher = seite(), id = vorher.id;
+    daten.seiten = seiten.length ? seiten : [leereSeite()];
+    var i = daten.seiten.findIndex(function (x) { return x.id === id; });
+    daten.aktuell = i >= 0 ? i : Math.min(daten.aktuell, daten.seiten.length - 1);
+    if (!geladen) return;
+    var aktiv = document.activeElement;
+    if (seite() !== vorher && aktiv && aktiv.tagName === 'TEXTAREA') aktiv.blur();
+    if (seite() !== vorher) zeigeSeite();
+    else { knoepfe(); zeigeInhalt(); }
+  }
+};
+function abgleich() {
+  if (!Sync || !Sync.konto) return Promise.resolve(true);
+  if (laeuft) return laeuft;
+  // Während geschrieben oder getippt wird, nichts austauschen
+  var tippt = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+  if (beschaeftigt() || (tippt && Date.now() - letzteEingabe < 2500)) { planeAbgleich(3000); return Promise.resolve(false); }
+  laeuft = Sync.gleicheAb(app).then(function () {
+    var offen = daten.seiten.some(Sync.offen);
+    $('status').textContent = offen ? 'Gespeichert, wird synchronisiert …' : '☁️ Synchronisiert';
+    if (offen) planeAbgleich(3000);
+    return !offen;
+  }).catch(function (f) {
+    $('status').textContent = f.neuAnmelden ? '⚠️ Bitte neu anmelden'
+      : (f.status || /voll/.test(f.message) ? '⚠️ Nicht synchronisiert: ' + f.message : 'Offline: nur auf diesem Gerät gespeichert');
+    return false;
+  }).finally(function () { laeuft = null; });
+  return laeuft;
+}
+var letzteEingabe = 0;
+if (Sync && Sync.konto) {
+  setInterval(function () { if (!document.hidden) abgleich(); }, 30000);
+  window.addEventListener('online', function () { planeAbgleich(500); });
+  document.addEventListener('visibilitychange', function () { if (geladen) planeAbgleich(200); });
+}
+// Konto in einem anderen Tab gewechselt: neu laden, damit sich keine Hefte mischen
+if (Sync) window.addEventListener('storage', function (e) {
+  if (e.key !== Sync.SITZUNG && e.key !== null) return;
+  var jetzt = (Sync.leseSitzung() || {}).konto;
+  if ((jetzt && jetzt.id) !== (Sync.konto && Sync.konto.id)) location.reload();
+});
+
+/* ---------- Anmelden ---------- */
+var dialog = $('kontoDialog');
+function meldung(t) { $('kMeldung').textContent = t || ''; }
+function sperre(an) { dialog.querySelectorAll('button').forEach(function (b) { b.disabled = an; }); }
+function hatInhalt(x) { return x.striche.length || x.texte.length; }
+$('kontoKnopf').onclick = function () {
+  if (!geladen) return;
+  meldung('');
+  var an = Sync && Sync.konto;
+  $('anmeldeForm').style.display = an ? 'none' : '';
+  $('kontoAn').style.display = an ? '' : 'none';
+  if (an) $('kWer').textContent = Sync.konto.name;
+  if (!Sync) meldung('Anmeldung gerade nicht verfügbar. Bitte Seite neu laden.');
+  dialog.showModal();
+};
+if (Sync && Sync.konto) $('kontoKnopf').textContent = '👤 ' + Sync.konto.name;
+dialog.querySelectorAll('.zu').forEach(function (b) { b.onclick = function () { dialog.close(); }; });
+
+$('anmeldeForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (!Sync) return;
+  var neu = e.submitter && e.submitter.value === 'neu';
+  var name = $('kName').value.trim().toLowerCase(), passwort = $('kPasswort').value;
+  meldung('Einen Moment …');
+  sperre(true);
+  (neu ? Sync.registrieren : Sync.anmelden)(name, passwort).then(function (konto) {
+    return uebernimmInsKonto(konto).then(function () { location.reload(); });
+  }).catch(function (f) {
+    sperre(false);
+    meldung(f.status ? f.message : 'Keine Verbindung. Bitte später noch einmal versuchen.');
+  });
+});
+
+// Das Heft ohne Konto auf Wunsch ins gerade angemeldete Konto verschieben
+function uebernimmInsKonto(konto) {
+  var mit = daten.seiten.filter(hatInhalt);
+  if (!mit.length || !confirm('Auf diesem Gerät liegt ein Heft ohne Konto. In das Konto „' + konto.name + '“ übernehmen?\n\nWähle „Abbrechen“, wenn es nicht von dir ist.')) {
+    return Promise.resolve();
+  }
+  var ziel = 'heft:' + konto.id;
+  return lies(ziel).then(function (heft) {
+    var seiten = (heft && heft.seiten) || [];
+    mit.forEach(function (x) {
+      seiten.push({ id: neueId(), striche: x.striche, texte: x.texte, koepfe: x.koepfe });
+    });
+    return schreibe(ziel, { seiten: seiten });
+  }).then(function () { return schreibe('heft', { seiten: [] }); });
+}
+
+$('kSync').onclick = function () {
+  meldung('Synchronisiere …');
+  abgleich().then(function (ok) { meldung(ok ? 'Fertig.' : $('status').textContent); });
+};
+$('kAb').onclick = function () {
+  sperre(true);
+  meldung('Wird abgemeldet …');
+  abgleich().then(function (alles) {
+    if (!alles && !confirm('Noch nicht alles ist hochgeladen. Es bleibt auf diesem Gerät, bis du dich hier wieder anmeldest. Trotzdem abmelden?')) {
+      sperre(false); meldung(''); return;
+    }
+    clearTimeout(abgleichUhr);
+    geladen = false;
+    // Alles hochgeladen: Kopie vom Gerät entfernen (wichtig bei geteilten Geräten)
+    return (alles ? entferne(SCHLUESSEL) : Promise.resolve())
+      .then(Sync.abmelden).then(function () { location.reload(); });
+  });
+};
+$('kLoeschen').onclick = function () {
+  if (!confirm('Konto „' + Sync.konto.name + '“ und das Online-Heft endgültig löschen? Auch die Kopie auf diesem Gerät wird entfernt.')) return;
+  sperre(true);
+  meldung('Wird gelöscht …');
+  clearTimeout(abgleichUhr);
+  Sync.loescheKonto().then(function () {
+    geladen = false;
+    return entferne(SCHLUESSEL).then(Sync.abmelden).then(function () { location.reload(); });
+  }).catch(function (f) {
+    sperre(false);
+    meldung(f.status ? f.message : 'Keine Verbindung.');
+  });
+};
 
 /* ---------- Überschriften je Aufgabe ---------- */
 function findeKopf(a) {
@@ -224,7 +411,8 @@ function benutzt(a) {
       s.striche.some(function (t) { return t.a === a && !t.radieren; });
   });
 }
-function leer(s) { return !s.striche.length && !s.texte.length && !s.koepfe.length; }
+// Nur nie hochgeladene Seiten dürfen entfallen
+function leer(s) { return !s.basis && !s.striche.length && !s.texte.length && !s.koepfe.length; }
 function unterkante(s) {
   var y = 0;
   s.koepfe.forEach(function (k) { y = Math.max(y, k.y + 2 * K); });
@@ -286,8 +474,8 @@ $('inhalt').onchange = function () {
   else location.search = '?a=' + encodeURIComponent(a);
 };
 // Änderungen aus anderen Tabs übernehmen, damit nichts überschrieben wird
-if (funk) funk.onmessage = function () {
-  if (!geladen) return;
+if (funk) funk.onmessage = function (e) {
+  if (!geladen || e.data !== SCHLUESSEL || laeuft) return;
   lies(SCHLUESSEL).then(function (heft) {
     if (!heft || strich) return;
     daten.seiten = heft.seiten;
@@ -453,7 +641,9 @@ rahmen.addEventListener('pointermove', function (e) {
     var liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     if (!liste.length) liste = [e];
     liste.forEach(function (c) {
-      Array.prototype.push.apply(strich.s.p, punkt(c));
+      var neu = punkt(c), p = strich.s.p;
+      if (Math.hypot(neu[0] - p[p.length - 3], neu[1] - p[p.length - 2]) < 0.7) return;
+      Array.prototype.push.apply(p, neu);
       abschnitt(tctx, strich.s, strich.s.p.length / 3 - 1);
     });
     return;
@@ -506,6 +696,7 @@ function textfeld(eintrag) {
     t.style.width = Math.min(B - eintrag.x - 8, Math.max(120, w + 20)) + 'px';
   }
   t.addEventListener('input', function () {
+    letzteEingabe = Date.now();
     eintrag.wert = t.value;
     eintrag.farbe = eintrag.farbe || farbe;
     passeBreite();
@@ -603,9 +794,8 @@ $('redo').onclick = function () {
 };
 $('leeren').onclick = function () {
   if (!confirm('Alles auf dieser Seite löschen, auch von anderen Aufgaben? Das lässt sich nicht rückgängig machen.')) return;
-  var neu = leereSeite();
-  neu.koepfe = seite().koepfe;
-  daten.seiten[daten.aktuell] = neu;
+  seite().striche = [];
+  seite().texte = [];
   zeigeSeite(); speichere();
 };
 $('vor').onclick = function () { daten.aktuell--; zeigeSeite(); speichere(); };
@@ -739,12 +929,17 @@ window.addEventListener('resize', function () {
 
 knoepfe();
 lade().then(function () {
+  if (!Sync || !Sync.konto || !navigator.onLine) return;
+  $('status').textContent = 'Synchronisiere …';
+  return Promise.race([abgleich(), new Promise(function (ok) { setTimeout(ok, 5000); })]);
+}).then(function () {
   geladen = true;
   $('status').textContent = 'Bereit – wird auf diesem Gerät gespeichert';
   var ort = oeffneAufgabe();
   letzteBreite = scroll.clientWidth;
   groesse();
   springe(ort);
+  if (Sync && Sync.konto) planeAbgleich(1500);
 }).catch(function () {
   // Nicht überschreiben, was sich nicht lesen ließ
   $('status').textContent = '⚠️ Gespeichertes Blatt konnte nicht geladen werden. Bitte neu laden.';
