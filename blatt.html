@@ -138,7 +138,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
   </div>
 </header>
-<button id="rechnerKnopf" type="button" title="Körper-Rechner: Gegebenes eintragen, Rechenweg Schritt für Schritt" aria-label="Körper-Rechner öffnen">🧮</button>
+<button id="rechnerKnopf" type="button" title="Rechner: Gleichungen, Brüche, Körper und Dreiecke Schritt für Schritt" aria-label="Rechner öffnen">🧮</button>
 <main>
   <div id="aufgabe"><div id="aufgabeInnen"><iframe id="rahmen" title="Aufgabenstellung"></iframe></div></div>
   <div id="scroll">
@@ -180,6 +180,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
 </dialog>
 
 <script src="formen.js"></script>
+<script src="algebra.js"></script>
 <script src="rechner.js"></script>
 <script src="heft-sync.js"></script>
 <script>
@@ -901,7 +902,19 @@ function rechnerInsHeft(zeilen) {
   });
   zeigeSeite(); speichere();
 }
-$('rechnerKnopf').onclick = function () { Rechner.oeffne(rechnerInsHeft); };
+// Getippte Zeilen vom Blatt (aktuelle Seite zuerst, jeweils von unten nach oben)
+function rechnerZeilen() {
+  var res = [], jetzt = seite();
+  function sammle(s) {
+    s.texte.slice().sort(function (a, b) { return b.y - a.y || b.x - a.x; }).forEach(function (t) {
+      t.wert.split('\n').reverse().forEach(function (z) { z = z.trim(); if (z) res.push(z); });
+    });
+  }
+  sammle(jetzt);
+  daten.seiten.forEach(function (s) { if (s !== jetzt) sammle(s); });
+  return res;
+}
+$('rechnerKnopf').onclick = function () { Rechner.oeffne(rechnerInsHeft, rechnerZeilen); };
 
 /* ---------- Bedienung ---------- */
 function knoepfe() {
