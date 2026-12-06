@@ -131,6 +131,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
       </optgroup>
     </select>
     <button id="funktion">f(x) zeichnen</button>
+    <button id="rechnerKnopf" title="Gegebenes eintragen, Rechenweg Schritt für Schritt">🧮 Körper-Rechner</button>
     <label><input type="checkbox" id="rasten" checked> Einrasten</label>
     <label><input type="checkbox" id="masse" checked> Maße</label>
     <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
@@ -177,6 +178,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
 </dialog>
 
 <script src="formen.js"></script>
+<script src="rechner.js"></script>
 <script src="heft-sync.js"></script>
 <script>
 (function () {
@@ -881,6 +883,23 @@ texte.addEventListener('click', function (e) {
   });
   $('zeichen').appendChild(k);
 });
+
+/* ---------- Körper-Rechner: Rechenweg ins Heft schreiben ---------- */
+function rechnerInsHeft(zeilen) {
+  if (!geladen) return;
+  var s = seite(), unten = unterkante(s);
+  var y = unten ? Math.ceil(unten / K + 1) * K : K;
+  zeilen.forEach(function (z) {
+    if (y > H - 3 * K) {
+      daten.seiten.splice(++daten.aktuell, 0, leereSeite());
+      s = seite(); y = K;
+    }
+    s.texte.push({ a: kennung, x: 2 * K + 2, y: y, wert: z, farbe: farbe });
+    y += ZEILE;
+  });
+  zeigeSeite(); speichere();
+}
+$('rechnerKnopf').onclick = function () { Rechner.oeffne(rechnerInsHeft); };
 
 /* ---------- Bedienung ---------- */
 function knoepfe() {
