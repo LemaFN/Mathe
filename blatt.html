@@ -18,6 +18,8 @@ button:disabled { opacity: .4; cursor: default; }
 label { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
 h1 { font-size: 15px; margin: 0 4px; }
 #status { font-size: 12px; color: #555; margin-left: auto; }
+#rechnerKnopf { position: fixed; right: 14px; bottom: 14px; z-index: 4; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 12px rgba(0,0,0,.35); }
+@media print { #rechnerKnopf { display: none !important; } }
 #zeichen, #formen { display: none; }
 #blattRahmen #vorschau { pointer-events: none; }
 #zeichen button { min-width: 36px; justify-content: center; }
@@ -131,12 +133,12 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
       </optgroup>
     </select>
     <button id="funktion">f(x) zeichnen</button>
-    <button id="rechnerKnopf" title="Gegebenes eintragen, Rechenweg Schritt für Schritt">🧮 Körper-Rechner</button>
     <label><input type="checkbox" id="rasten" checked> Einrasten</label>
     <label><input type="checkbox" id="masse" checked> Maße</label>
     <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
   </div>
 </header>
+<button id="rechnerKnopf" type="button" title="Körper-Rechner: Gegebenes eintragen, Rechenweg Schritt für Schritt" aria-label="Körper-Rechner öffnen">🧮</button>
 <main>
   <div id="aufgabe"><div id="aufgabeInnen"><iframe id="rahmen" title="Aufgabenstellung"></iframe></div></div>
   <div id="scroll">
