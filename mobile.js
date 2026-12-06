@@ -1,6 +1,9 @@
 /* Handy-Ansicht. Wirkt nur auf Telefonen (kurze Bildschirmseite unter 600 px);
  * Tablets und Rechner sehen die Seiten wie bisher. */
 (function () {
+  var th = document.createElement('script');
+  th.src = 'thema.js';
+  document.head.appendChild(th);
   if (Math.min(screen.width, screen.height) >= 600) return;
   var d = document;
   var m = d.createElement('meta');
