@@ -433,6 +433,50 @@ function el(t, a, inhalt) {
   if (inhalt !== undefined) e.textContent = inhalt;
   return e;
 }
+// Funktionsgraph mit Achsen, Kurve und besonderen Punkten (S, N, H, T, W)
+function zeichneGraph(c, g) {
+  var x = c.getContext('2d'), W = c.width, H = c.height;
+  x.clearRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  var f = function (t) { var v = 0; for (var i = g.koef.length - 1; i >= 0; i--) v = v * t + g.koef[i]; return v; };
+  var xs = g.punkte.map(function (p) { return p.x; }).concat([0]);
+  var lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs);
+  var span = Math.max(hi - lo, 2);
+  var x0 = lo - span * 0.45 - 0.5, x1 = hi + span * 0.45 + 0.5;
+  var i, t;
+  // Bei schnell wachsenden Funktionen den Bereich an den besonderen Punkten ausrichten
+  var pyv = g.punkte.map(function (p) { return p.y; }).concat([0]);
+  var ylo = Math.min.apply(null, pyv), yhi = Math.max.apply(null, pyv), ys2 = Math.max(yhi - ylo, 2);
+  var y0 = ylo - ys2 * 0.6, y1 = yhi + ys2 * 0.6;
+  var m = 28, px = function (u) { return m + (u - x0) / (x1 - x0) * (W - 2 * m); }, py = function (v) { return H - m - (v - y0) / (y1 - y0) * (H - 2 * m); };
+  x.lineWidth = 1; x.strokeStyle = '#ddd'; x.fillStyle = '#555'; x.font = '15px Arial'; x.textAlign = 'center';
+  var schritt = function (a, b) { var r = (b - a) / 6, e = Math.pow(10, Math.floor(Math.log10(r))), n = r / e; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * e; };
+  var sx = schritt(x0, x1), sy = schritt(y0, y1), v;
+  for (v = Math.ceil(x0 / sx) * sx; v <= x1; v += sx) { x.beginPath(); x.moveTo(px(v), m / 2); x.lineTo(px(v), H - m / 2); x.stroke(); if (Math.abs(v) > 1e-9) x.fillText(String(+v.toFixed(6)).replace('.', ','), px(v), Math.min(Math.max(py(0), m) + 15, H - 4)); }
+  x.textAlign = 'left';
+  for (v = Math.ceil(y0 / sy) * sy; v <= y1; v += sy) { x.beginPath(); x.moveTo(m / 2, py(v)); x.lineTo(W - m / 2, py(v)); x.stroke(); if (Math.abs(v) > 1e-9) x.fillText(String(+v.toFixed(6)).replace('.', ','), Math.min(Math.max(px(0), m / 2) + 4, W - 40), py(v) - 3); }
+  x.strokeStyle = '#222'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(m / 2, py(0)); x.lineTo(W - m / 2, py(0)); x.moveTo(px(0), m / 2); x.lineTo(px(0), H - m / 2); x.stroke();
+  x.save(); x.beginPath(); x.rect(m / 2, m / 2, W - m, H - m); x.clip();
+  x.strokeStyle = '#1558d6'; x.lineWidth = 3; x.beginPath();
+  for (i = 0; i <= 240; i++) { t = x0 + (x1 - x0) * i / 240; var yy = py(f(t)); if (i) x.lineTo(px(t), yy); else x.moveTo(px(t), yy); }
+  x.stroke(); x.restore();
+  var farbe = { S: '#b36b00', N: '#0a7a2a', H: '#c4122f', T: '#6a1fb0', W: '#d1007a' };
+  x.font = 'bold 16px Arial'; x.textAlign = 'center';
+  var orte = {};
+  g.punkte.forEach(function (p) {
+    var key = p.x.toFixed(6) + '|' + p.y.toFixed(6);
+    if (!orte[key]) orte[key] = { x: p.x, y: p.y, t: [] };
+    if (orte[key].t.indexOf(p.t) < 0) orte[key].t.push(p.t);
+  });
+  Object.keys(orte).forEach(function (key) {
+    var o = orte[key];
+    x.fillStyle = farbe[o.t[o.t.length - 1]] || '#000';
+    x.beginPath(); x.arc(px(o.x), py(o.y), 5, 0, 7); x.fill();
+    x.textAlign = 'left';
+    x.fillText(o.t.join(' '), px(o.x) + 8, py(o.y) - 8);
+  });
+}
 var EINHEITEN = ['cm', 'mm', 'dm', 'm', 'km', 'ohne'];
 function oeffne(insHeft, holeZeilen) {
   if (kasten) { kasten.insHeft = insHeft; kasten.holeZeilen = holeZeilen; kasten.show(); kasten.blattPruefen(); return; }
@@ -442,7 +486,8 @@ function oeffne(insHeft, holeZeilen) {
     '#rechner .felder label{display:flex;flex-direction:column;font-size:11px;gap:2px;align-items:stretch;justify-content:flex-end}#rechner .felder input{width:100%;padding:4px 6px;border:1px solid #999;border-radius:6px}' +
     '#rechner .felder input.da{background:#dcf5dc;border-color:#14823c}#rechner ol{padding-left:20px}#rechner li{margin:8px 0}#rechner .formel{font:15px Arial,sans-serif;margin-top:3px}#rechner .warnung{color:#b00020}' +
     '#rechner .term input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #888;border-radius:8px;font-size:17px}#rechner .symbole{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}#rechner .symbole button{min-width:36px;padding:6px 4px}' +
-    '#rechner .erg{font:bold 16px Arial,sans-serif;color:#0a5a2a;margin:8px 0}' +
+    '#rechner .erg{font:bold 16px Arial,sans-serif;color:#0a5a2a;margin:8px 0}#rechner .pruef{display:flex;gap:6px;margin:6px 0}#rechner .pruef input{flex:1;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #888;border-radius:8px;font-size:16px}' +
+    '#rechner .pruefErg{margin:6px 0;padding:6px 8px;border-radius:8px;font-size:13px;line-height:1.4}#rechner .pruefErg.ok{background:#dcf5dc;color:#0a5a2a}#rechner .pruefErg.nein{background:#fde4e4;color:#a00018}' +
     '#rechner .leiste{flex-wrap:wrap;overflow:visible;margin:8px 0}@media print{#rechner{display:none!important}}');
   document.head.appendChild(stil);
   kasten = el('dialog', { id: 'rechner', 'aria-label': 'Rechner' });
@@ -469,7 +514,7 @@ function oeffne(insHeft, holeZeilen) {
   var termBox = el('div', { class: 'term' });
   var term = el('input', { id: 'rTerm', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'z. B.  3/4 + 2/3   oder   2x + 3 = 11', 'aria-label': 'Rechnung oder Gleichung' });
   var symbole = el('div', { class: 'symbole' });
-  ['x', '²', '³', '^', '(', ')', '·', ':', '/', '=', '−'].forEach(function (z) {
+  ['x', 'y', '²', '³', '^', '(', ')', '·', ':', '/', '=', '√', ';', '−'].forEach(function (z) {
     var b = el('button', { type: 'button' }, z);
     b.addEventListener('pointerdown', function (e) { e.preventDefault(); });
     b.onclick = function () { term.focus(); term.setRangeText(z, term.selectionStart, term.selectionEnd, 'end'); zurueck(); };
@@ -477,7 +522,15 @@ function oeffne(insHeft, holeZeilen) {
   });
   var blattKnopf = el('button', { type: 'button', id: 'rBlatt' }, '📄 Vom Blatt holen');
   symbole.appendChild(blattKnopf);
-  termBox.appendChild(term); termBox.appendChild(symbole);
+  var pruefBox = el('div', { class: 'pruef' });
+  var antwort = el('input', { id: 'rAntwort', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Mein Ergebnis, z. B.  x = 3   oder   5/6', 'aria-label': 'Mein Ergebnis' });
+  var pruefKnopf = el('button', { type: 'button', id: 'rPruefen' }, '✔ Prüfen');
+  pruefBox.appendChild(antwort); pruefBox.appendChild(pruefKnopf);
+  var pruefErg = el('div', { class: 'pruefErg', id: 'rPruefErg', role: 'status' });
+  pruefErg.style.display = 'none';
+  var graph = el('canvas', { id: 'rGraph', width: 600, height: 420 });
+  graph.style.display = 'none';
+  termBox.appendChild(term); termBox.appendChild(symbole); termBox.appendChild(pruefBox); termBox.appendChild(pruefErg);
   var knoepfe = el('div', { class: 'leiste' });
   var tipp = el('button', { type: 'button', id: 'rTipp' }, '💡 Nächster Tipp');
   var alles = el('button', { type: 'button', id: 'rAlles' }, 'Alles zeigen');
@@ -487,7 +540,7 @@ function oeffne(insHeft, holeZeilen) {
   var meldung = el('p', { class: 'warnung', role: 'alert' });
   var liste = el('ol');
   var erg = el('p', { class: 'erg' });
-  [titel, art, document.createTextNode(' '), nWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, knoepfe, meldung, liste, erg].forEach(function (e) { kasten.appendChild(e); });
+  [titel, art, document.createTextNode(' '), nWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, knoepfe, meldung, graph, liste, erg].forEach(function (e) { kasten.appendChild(e); });
   document.body.appendChild(kasten);
 
   var k, stufe = 0, blattNr = -1, schilder = [];   // je Schritt zwei Stufen: erst der Tipp, dann die Rechnung
@@ -502,7 +555,7 @@ function oeffne(insHeft, holeZeilen) {
     nWahl.style.display = !rw && KOERPER[art.value].mitN ? '' : 'none';
     einheit.style.display = bild.style.display = felder.style.display = zielZeile.style.display = rw ? 'none' : '';
     termBox.style.display = rw ? '' : 'none';
-    hinweis.textContent = rw ? 'Schreib die Aufgabe hier hin oder hol sie vom Blatt (getippter Text, Handschrift kann ich nicht lesen).'
+    hinweis.textContent = rw ? 'Schreib die Aufgabe hier hin oder hol sie vom Blatt (getippter Text, Handschrift kann ich nicht lesen). Geht: Brüche, Wurzeln, Gleichungen, Gleichungssysteme (mit ; trennen) und Funktionen wie f(x)=x²−4x+3.'
       : 'Trag ein, was gegeben ist. Die Skizze passt sich grob an: eine längere Seite wird länger gezeichnet.';
     felder.textContent = '';
     ziel.textContent = '';
@@ -539,6 +592,8 @@ function oeffne(insHeft, holeZeilen) {
     liste.textContent = '';
     meldung.textContent = '';
     erg.textContent = '';
+    pruefErg.style.display = 'none'; pruefErg.textContent = '';
+    graph.style.display = 'none';
     zeichne(null, []);
   }
   // Maße für die Skizze: alles, was sich aus den Eingaben ergibt
@@ -581,7 +636,7 @@ function oeffne(insHeft, holeZeilen) {
       var a = Algebra.berechne(term.value);
       if (a.fehler) { meldung.textContent = a.fehler; return null; }
       if (!a.schritte.length) { meldung.textContent = 'Da gibt es nichts zu rechnen. Der Wert ist ' + a.ergebnis + '.'; return null; }
-      return { alg: true, weg: a.schritte, ergebnis: a.ergebnis, text: term.value.trim() };
+      return { alg: true, weg: a.schritte, ergebnis: a.ergebnis, text: term.value.trim(), graph: a.graph };
     }
     var e = eingaben();
     if (e.falsch) { meldung.textContent = 'Der Wert bei ' + e.falsch + ' ist keine passende Zahl.'; return null; }
@@ -616,9 +671,24 @@ function oeffne(insHeft, holeZeilen) {
     zeichne(marke, offen);
     var fertig = stufe >= 2 * r.weg.length;
     erg.textContent = r.alg && fertig ? 'Ergebnis: ' + r.ergebnis : '';
+    if (r.alg && r.graph && fertig) { graph.style.display = ''; zeichneGraph(graph, r.graph); } else graph.style.display = 'none';
     if (fertig && !r.alg) meldung.textContent = ziel.value ? '' : 'Mehr lässt sich aus diesen Angaben nicht berechnen.';
     if (liste.lastChild) liste.lastChild.scrollIntoView({ block: 'nearest' });
   }
+  function pruefen() {
+    meldung.textContent = '';
+    if (!window.Algebra) return;
+    if (!term.value.trim()) { meldung.textContent = 'Schreib oben erst die Aufgabe hin.'; return; }
+    if (!antwort.value.trim()) { meldung.textContent = 'Schreib in das Feld dein Ergebnis.'; return; }
+    var p = Algebra.pruefe(term.value, antwort.value);
+    pruefErg.className = 'pruefErg ' + (p.ok ? 'ok' : 'nein');
+    pruefErg.textContent = '';
+    p.zeilen.forEach(function (z, i) { var d = el('div', {}, (i === 0 ? (p.ok ? '✅ ' : '❌ ') : '') + z); if (i === 0) d.style.fontWeight = 'bold'; pruefErg.appendChild(d); });
+    pruefErg.style.display = '';
+  }
+  pruefKnopf.onclick = pruefen;
+  antwort.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); pruefen(); } };
+  antwort.oninput = function () { pruefErg.style.display = 'none'; };
   tipp.onclick = function () { var r = rechne(); if (!r) return; stufe = Math.min(stufe + 1, 2 * r.weg.length); zeige(r); };
   alles.onclick = function () { var r = rechne(); if (!r) return; stufe = 2 * r.weg.length; zeige(r); };
   // Schreibt Gegebenes und die schon aufgedeckten Rechnungen ins Heft
