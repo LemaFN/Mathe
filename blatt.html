@@ -101,6 +101,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <button id="kleiner" aria-label="Verkleinern">−</button>
     <button id="groesser" aria-label="Vergrößern">+</button>
     <button id="drucken">Drucken / PDF</button>
+    <button id="pdfKnopf" title="Alle Seiten des Hefts als eine PDF-Datei speichern">📄 PDF speichern</button>
   </div>
   <div class="leiste" id="zeichen"></div>
   <div class="leiste" id="formen">
@@ -1056,6 +1057,49 @@ function baueDruck() {
     return i.decode ? i.decode().catch(function () {}) : null;
   }));
 }
+/* ---------- Heft als PDF-Datei (ohne Bibliothek: ein JPEG je A4-Seite) ---------- */
+function pdfBauen(jpegs) {
+  var teile = [], laenge = 0, stellen = [];
+  function roh(t) { var b = typeof t === 'string' ? new TextEncoder().encode(t) : t; teile.push(b); laenge += b.length; }
+  function objekt(nr, inhalt) { stellen[nr] = laenge; roh(nr + ' 0 obj\n'); inhalt.forEach(roh); roh('\nendobj\n'); }
+  var n = jpegs.length, zeilen = [];
+  roh('%PDF-1.4\n');
+  objekt(1, ['<< /Type /Catalog /Pages 2 0 R >>']);
+  var kinder = [];
+  for (var i = 0; i < n; i++) kinder.push((3 + i * 3) + ' 0 R');
+  objekt(2, ['<< /Type /Pages /Kids [' + kinder.join(' ') + '] /Count ' + n + ' >>']);
+  jpegs.forEach(function (j, i) {
+    var seite = 3 + i * 3, inhalt = seite + 1, bildNr = seite + 2, strom = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    objekt(seite, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ' + bildNr + ' 0 R >> >> /Contents ' + inhalt + ' 0 R >>']);
+    objekt(inhalt, ['<< /Length ' + strom.length + ' >>\nstream\n' + strom + '\nendstream']);
+    objekt(bildNr, ['<< /Type /XObject /Subtype /Image /Width ' + j.b + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.daten.length + ' >>\nstream\n', j.daten, '\nendstream']);
+  });
+  var xref = laenge, gesamt = 3 + n * 3;
+  roh('xref\n0 ' + gesamt + '\n0000000000 65535 f \n');
+  for (var k = 1; k < gesamt; k++) roh(('0000000000' + stellen[k]).slice(-10) + ' 00000 n \n');
+  roh('trailer\n<< /Size ' + gesamt + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(teile, { type: 'application/pdf' });
+}
+function jpegAus(url) {
+  var bin = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return { daten: b, b: B * 2, h: H * 2 };
+}
+$('pdfKnopf').onclick = function () {
+  var knopf = $('pdfKnopf'), alt = knopf.textContent;
+  knopf.disabled = true; knopf.textContent = 'Wird erstellt …';
+  setTimeout(function () {               // erst anzeigen, dann rechnen
+    try {
+      var blob = pdfBauen(daten.seiten.map(function (s) { return jpegAus(bild(s)); }));
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Mathe-Heft.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+    } finally { knopf.disabled = false; knopf.textContent = alt; }
+  }, 30);
+};
+
 $('drucken').onclick = function () { baueDruck().then(function () { window.print(); }); };
 window.addEventListener('beforeprint', function () { if (!$('druck').firstChild) baueDruck(); });
 window.addEventListener('afterprint', function () { $('druck').textContent = ''; });
