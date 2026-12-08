@@ -506,9 +506,14 @@ function zeichneGraph(c, g) {
     x.fillText(o.t.join(' '), px(o.x) + 8, py(o.y) - 8);
   });
 }
+// Welche gezeichnete Form gehört zu welchem Rechner-Körper (für „Maße eintragen“)
+var ZUORDNUNG = {
+  pyramide: { art: 'pyramide', n: 4 }, wuerfel: { art: 'quader', gleich: ['a', 'b', 'c'] }, quader: { art: 'quader' },
+  zylinder: { art: 'zylinder' }, kegel: { art: 'kegel' }, kugel: { art: 'kugel' }, dreieck: { art: 'dreieck' }, rechtwinklig: { art: 'rechtwinklig' }
+};
 var EINHEITEN = ['cm', 'mm', 'dm', 'm', 'km', 'ohne'];
 function oeffne(insHeft, holeZeilen) {
-  if (kasten) { kasten.insHeft = insHeft; kasten.holeZeilen = holeZeilen; kasten.show(); kasten.blattPruefen(); return; }
+  if (kasten) { kasten.insHeft = insHeft; kasten.holeZeilen = holeZeilen; kasten.modus(null); kasten.show(); kasten.blattPruefen(); return; }
   var stil = el('style', {}, '#rechner{position:fixed;z-index:5;margin:0;inset:auto 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:min(85dvh,calc(100dvh - 16px));overflow:auto;padding:12px;border:1px solid #777;border-radius:12px;background:#fff;color:#111;box-shadow:0 6px 24px rgba(0,0,0,.35);font:13px Verdana,sans-serif}' +
     '#rechner h2{font-size:16px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}#rechner select,#rechner input{font:16px Verdana,sans-serif;max-width:100%}' +
     '#rechner canvas{display:block;width:100%;max-width:340px;margin:6px auto}#rechner .felder{display:grid;grid-template-columns:1fr 1fr;gap:6px}' +
@@ -569,13 +574,18 @@ function oeffne(insHeft, holeZeilen) {
   var heft = el('button', { type: 'button', id: 'rHeft' }, 'Ins Heft schreiben');
   var leeren = el('button', { type: 'button' }, 'Neu');
   [tipp, alles, heft, leeren].forEach(function (b) { knoepfe.appendChild(b); });
+  var beschrBox = el('div', { class: 'leiste' });
+  var eintrag1 = el('button', { type: 'button', id: 'rEintragen1' }, '✏️ Meine Maße an die Zeichnung');
+  var eintrag2 = el('button', { type: 'button', id: 'rEintragen2' }, '✏️ Maße + Gesuchtes an die Zeichnung');
+  beschrBox.appendChild(eintrag1); beschrBox.appendChild(eintrag2);
+  beschrBox.style.display = 'none';
   var meldung = el('p', { class: 'warnung', role: 'alert' });
   var liste = el('ol');
   var erg = el('p', { class: 'erg' });
-  [titel, art, document.createTextNode(' '), nWahl, hWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, knoepfe, meldung, graph, liste, erg].forEach(function (e) { kasten.appendChild(e); });
+  [titel, art, document.createTextNode(' '), nWahl, hWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, beschrBox, knoepfe, meldung, graph, liste, erg].forEach(function (e) { kasten.appendChild(e); });
   document.body.appendChild(kasten);
 
-  var k, stufe = 0, blattNr = -1, schilder = [];   // je Schritt zwei Stufen: erst der Tipp, dann die Rechnung
+  var k, stufe = 0, blattNr = -1, schilder = [], beschr = null;   // je Schritt zwei Stufen: erst der Tipp, dann die Rechnung
   function rechnen() { return art.value === 'rechnen'; }
   function einhU(e) {
     if (e === '°') return '°';
@@ -584,11 +594,12 @@ function oeffne(insHeft, holeZeilen) {
   function mitEinheit(id, v) { var e = einhU(k.info[id].einheit); return zahl(v) + (e === '°' ? '°' : e ? ' ' + e : ''); }
   function neuerKoerper() {
     var rw = rechnen();
-    nWahl.style.display = !rw && KOERPER[art.value].mitN ? '' : 'none';
+    nWahl.style.display = !rw && !beschr && KOERPER[art.value].mitN ? '' : 'none';
     hWahl.style.display = !rw && KOERPER[art.value].mitH ? '' : 'none';
     einheit.style.display = bild.style.display = felder.style.display = zielZeile.style.display = rw ? 'none' : '';
     termBox.style.display = rw ? '' : 'none';
     hinweis.textContent = rw ? 'Schreib die Aufgabe hier hin oder hol sie vom Blatt (getippter Text, Handschrift kann ich nicht lesen). Geht: Brüche, Wurzeln, Gleichungen, Gleichungssysteme (mit ; trennen) und Funktionen wie f(x)=x²−4x+3.'
+      : beschr ? 'Trag die Maße ein, die du hast. Deine Zeichnung bleibt, wie sie ist: Die Zahlen kommen nur als Beschriftung dazu, du musst nichts aufschreiben.'
       : 'Trag ein, was gegeben ist. Die Skizze passt sich grob an: eine längere Seite wird länger gezeichnet.';
     felder.textContent = '';
     ziel.textContent = '';
@@ -660,6 +671,11 @@ function oeffne(insHeft, holeZeilen) {
       if (!(v > 0) || !isFinite(v) || (k.info[id].einheit === '°' && v >= 180)) falsch = k.info[id].zeichen;
       else g[id] = v;
     });
+    if (beschr && beschr.gleich && !falsch) {   // Würfel: alle Kanten gleich lang
+      var v0 = null;
+      beschr.gleich.forEach(function (id) { if (v0 === null && id in g) v0 = g[id]; });
+      if (v0 !== null) beschr.gleich.forEach(function (id) { if (!(id in g)) g[id] = v0; });
+    }
     return { werte: g, falsch: falsch };
   }
   // Welche Angabe müsste man ändern? Jeden Wert einmal weglassen und aus den übrigen nachrechnen.
@@ -770,6 +786,52 @@ function oeffne(insHeft, holeZeilen) {
     if (rechnen() && !term.value.trim() && blattZeilen().length) { blattNr = -1; blattHolen(); }
   }
   kasten.blattPruefen = blattPruefen;
+  // Maße an eine gezeichnete Form schreiben
+  kasten.modus = function (o) {
+    var war = !!beschr;
+    beschr = o ? Object.assign({}, ZUORDNUNG[o.form], { ok: o.ok, rw: o.rw }) : null;
+    art.style.display = beschr ? 'none' : '';
+    beschrBox.style.display = beschr ? 'flex' : 'none';
+    titel.firstChild.textContent = beschr ? '📏 Maße für deine Zeichnung' : '🧮 Rechner';
+    if (beschr) {
+      art.value = beschr.art;
+      if (beschr.n) nWahl.value = String(beschr.n);
+      if (beschr.rw && beschr.rw.einheit) einheit.value = beschr.rw.einheit;
+      neuerKoerper();
+      if (beschr.rw) {
+        felder.querySelectorAll('input').forEach(function (f) {
+          var v = beschr.rw.werte && beschr.rw.werte[f.dataset.id];
+          if (v) { f.value = v; f.classList.add('da'); }
+        });
+        if (beschr.rw.ziel) ziel.value = beschr.rw.ziel;
+        schilder.forEach(function (f) { f(); });
+      }
+    } else if (war) { art.value = 'rechnen'; neuerKoerper(); }
+    eintragText();
+  };
+  function eintragen(mitZiel) {
+    meldung.textContent = '';
+    if (!beschr) return;
+    var e = eingaben();
+    if (e.falsch) { meldung.textContent = 'Der Wert bei ' + e.falsch + ' ist keine passende Zahl.'; return; }
+    if (!Object.keys(e.werte).length) { meldung.textContent = 'Trag zuerst die Maße ein, die du hast.'; return; }
+    var l = loese(k, e.werte), z = ziel.value;
+    if (l.widerspruch) { meldung.textContent = konfliktText(e.werte); return; }
+    if (mitZiel && z && !(z in l.werte)) { meldung.textContent = 'Das Gesuchte kann ich daraus noch nicht berechnen. Es fehlt noch eine Angabe.'; return; }
+    var labels = {}, roh = {};
+    felder.querySelectorAll('input').forEach(function (f) { if (f.value.trim()) roh[f.dataset.id] = f.value.trim(); });
+    Object.keys(k.info).forEach(function (id) {
+      if (k.fest && id in k.fest) return;
+      if (id in e.werte) labels[id] = k.z(id) + ' = ' + mitEinheit(id, e.werte[id]);
+      else if (mitZiel && id in l.werte && (!z || z === id)) labels[id] = k.z(id) + ' = ' + mitEinheit(id, l.werte[id]);
+    });
+    beschr.ok(labels, { werte: roh, einheit: einheit.value, ziel: z });
+    kasten.close();
+  }
+  function eintragText() { eintrag2.textContent = ziel.value ? '✏️ Maße + Gesuchtes an die Zeichnung' : '✏️ Maße + alles Berechnete an die Zeichnung'; }
+  ziel.addEventListener('change', eintragText);
+  eintrag1.onclick = function () { eintragen(false); };
+  eintrag2.onclick = function () { eintragen(true); };
   blattKnopf.onclick = blattHolen;
   term.oninput = zurueck;
   term.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); alles.onclick(); } };
@@ -784,5 +846,10 @@ function oeffne(insHeft, holeZeilen) {
   kasten.show();
 }
 
-window.Rechner = { oeffne: oeffne, koerper: KOERPER, loese: loese, wegZu: wegZu };
+// Öffnet den Rechner für eine gezeichnete Form (o.form, o.rw = frühere Eingaben, o.ok(labels, rw))
+function beschrifte(o) {
+  oeffne(o.insHeft, o.holeZeilen);
+  kasten.modus(o);
+}
+window.Rechner = { oeffne: oeffne, beschrifte: beschrifte, beschriftbar: function (f) { return !!ZUORDNUNG[f]; }, koerper: KOERPER, loese: loese, wegZu: wegZu };
 })();

@@ -135,6 +135,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
       </optgroup>
     </select>
     <button id="funktion">f(x) zeichnen</button>
+    <button id="masseKnopf" aria-pressed="false" title="Maße an einen gezeichneten Körper schreiben, ohne die Zeichnung zu verändern">📏 Maße eintragen</button>
     <label><input type="checkbox" id="rasten" checked> Einrasten</label>
     <label><input type="checkbox" id="masse" checked> Maße</label>
     <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
@@ -670,6 +671,7 @@ function uebernimm(s) {
 }
 function formZuruecksetzen() {
   ecken = [];
+  masseAus();
   leereVorschau();
   var art = $('form').value;
   $('hinweis').textContent = art === 'dreieck' ? 'Nacheinander 3 Ecken antippen'
@@ -678,6 +680,39 @@ function formZuruecksetzen() {
     : art === 'koordinaten' ? 'Rahmen ziehen oder Ursprung antippen' : 'Auf dem Blatt ziehen';
 }
 $('form').onchange = formZuruecksetzen;
+
+/* ---------- Maße an eine gezeichnete Form schreiben (Zeichnung bleibt unverändert) ---------- */
+var masseWahl = false;
+function masseAus() {
+  masseWahl = false;
+  var k = $('masseKnopf');
+  if (k) k.setAttribute('aria-pressed', 'false');
+}
+$('masseKnopf').onclick = function () {
+  masseWahl = !masseWahl;
+  this.setAttribute('aria-pressed', masseWahl);
+  ecken = []; leereVorschau();
+  $('hinweis').textContent = masseWahl ? 'Tippe auf einen gezeichneten Körper oder ein Dreieck' : 'Auf dem Blatt ziehen';
+};
+function formAn(pt) {
+  var st = seite().striche;
+  for (var i = st.length - 1; i >= 0; i--) {
+    var s = st[i];
+    if (!s.form || !s.p || !Formen.beschriftbar(s.form)) continue;
+    if (pt[0] >= s.p[0] - 10 && pt[0] <= s.p[3] + 10 && pt[1] >= s.p[1] - 10 && pt[1] <= s.p[4] + 10) return s;
+  }
+  return null;
+}
+function masseOeffnen(pt) {
+  var s = formAn(pt);
+  if (!s) { $('hinweis').textContent = 'Hier ist keine passende Zeichnung. Tippe direkt auf einen Körper oder ein Dreieck (Prisma geht noch nicht).'; return; }
+  masseAus();
+  $('hinweis').textContent = 'Auf dem Blatt ziehen';
+  Rechner.beschrifte({
+    form: s.form, rw: s.rw, insHeft: rechnerInsHeft, holeZeilen: rechnerZeilen,
+    ok: function (labels, rw) { Formen.beschriften(s, labels, rw); neuZeichnen(); speichere(); }
+  });
+}
 $('funktion').onclick = function () {
   var systeme = seite().striche.filter(function (s) { return s.form === 'koordinaten'; });
   if (!systeme.length) { alert('Zeichne zuerst ein Koordinatensystem (unter „Funktionen“).'); return; }
@@ -737,6 +772,7 @@ rahmen.addEventListener('pointerdown', function (e) {
     stiftGesehen = true;
     $('finger').checked = false;
   }
+  if (masseWahl) { masseOeffnen(punkt(e)); return; }
   zeiger.set(e.pointerId, { typ: e.pointerType, x: e.clientX, y: e.clientY });
   try { rahmen.setPointerCapture(e.pointerId); } catch (x) {}
 

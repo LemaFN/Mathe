@@ -65,7 +65,7 @@ function bogen(c, s, a, b, r, beschriftung) {
   c.stroke();
   if (beschriftung) {
     var m = w1 + d / 2;
-    text(c, beschriftung, s[0] + (r + 14) * Math.cos(m), s[1] + (r + 14) * Math.sin(m));
+    etikett(c, beschriftung, s[0] + (r + 14) * Math.cos(m), s[1] + (r + 14) * Math.sin(m));
   }
 }
 function kasten(g) {
@@ -124,6 +124,124 @@ function lies(term) {
   return f;
 }
 
+/* ---------- Eigene Beschriftung (Maße, die nur dran stehen) ---------- */
+// hat(s) = gibt es überhaupt Beschriftungen; hat(s, id) = gibt es eine für diese Stelle
+function hat(s, id) {
+  if (!s || !s.beschr) return false;
+  return id ? !!s.beschr[id] : Object.keys(s.beschr).length > 0;
+}
+function etikett(c, t, x, y, ausr) {
+  c.save();
+  c.font = '13px Arial, Helvetica, sans-serif';
+  c.textAlign = ausr || 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = '#fff';
+  c.strokeText(t, x, y);
+  c.fillText(t, x, y);
+  c.restore();
+}
+function quaderGeo(form, g) {
+  var k = kasten(g), d, w, h;
+  if (form === 'wuerfel') { w = h = Math.min(k.w, k.h) / 1.35; d = w * 0.35; }
+  else { d = Math.min(k.w, k.h) * 0.3; w = k.w - d; h = k.h - d; }
+  return { o: [k.x, k.y + d], w: w, h: h, d: d };
+}
+function quaderAnker(form) {
+  return function (g) {
+    var q = quaderGeo(form, g), o = q.o, d = q.d;
+    var D = o, C = plus(o, q.w, 0), Bv = plus(o, q.w, q.h), A = plus(o, 0, q.h), Fv = plus(Bv, d, -d), G = plus(C, d, -d);
+    return {
+      a: function (c, t) { var m = mitte(A, Bv); etikett(c, t, m[0], m[1] + 14); },
+      b: function (c, t) { var m = mitte(Bv, Fv); etikett(c, t, m[0] + 8, m[1] + 6, 'left'); },
+      c: function (c, t) { var m = mitte(Bv, C); etikett(c, t, m[0] - 6, m[1], 'right'); },
+      d: function (c, t) { linie(c, [A, Fv], false, true); var m = mitte(A, Fv); etikett(c, t, m[0], m[1] + 11); },
+      e: function (c, t) { linie(c, [A, G], false, true); var m = mitte(A, G); etikett(c, t, m[0], m[1] - 11); },
+      ep: function (c, t) { bogen(c, A, Fv, G, 24, t); }
+    };
+  };
+}
+var ANKER = {
+  pyramide: function (g) {
+    var k = kasten(g), d = Math.min(k.w * 0.3, k.h * 0.25);
+    var A = [k.x, k.y + k.h], Bv = [k.x + k.w - d, k.y + k.h], C = plus(Bv, d, -d), M = mitte(A, C), S = [M[0], k.y], mAB = mitte(A, Bv);
+    return {
+      a: function (c, t) { etikett(c, t, mAB[0], mAB[1] + 14); },
+      h: function (c, t) { etikett(c, t, M[0] + 6, (M[1] + S[1]) / 2, 'left'); },
+      s: function (c, t) { var m = [S[0] + 0.68 * (Bv[0] - S[0]), S[1] + 0.68 * (Bv[1] - S[1])]; etikett(c, t, m[0] + 9, m[1], 'left'); },
+      hs: function (c, t) { linie(c, [S, mAB], false, true); var m = mitte(S, mAB); etikett(c, t, m[0] - 6, m[1], 'right'); },
+      ru: function (c, t) { linie(c, [M, Bv], false, true); var m = mitte(M, Bv); etikett(c, t, m[0] + 4, m[1] + 12, 'left'); },
+      ri: function (c, t) { linie(c, [M, mAB], false, true); var m = mitte(M, mAB); etikett(c, t, m[0] - 5, m[1] + 4, 'right'); },
+      d: function (c, t) { linie(c, [A, C], false, true); var m = mitte(A, M); etikett(c, t, m[0], m[1] - 12); },
+      al: function (c, t) { bogen(c, A, C, S, 18, t); },
+      phi: function (c, t) { bogen(c, S, M, Bv, 18, t); },
+      be: function (c, t) { bogen(c, mAB, M, S, 16, t); }
+    };
+  },
+  wuerfel: quaderAnker('wuerfel'),
+  quader: quaderAnker('quader'),
+  zylinder: function (g) {
+    var k = kasten(g), rx = k.w / 2, ry = Math.min(rx * 0.35, k.h / 4), x = k.x + rx, o = k.y + ry, u = k.y + k.h - ry;
+    return {
+      h: function (c, t) { linie(c, [[x, o], [x, u]], false, true); etikett(c, t, x - 6, (o + u) / 2, 'right'); },
+      r: function (c, t) { linie(c, [[x, u], [x + rx, u]], false, true); etikett(c, t, x + rx / 2, u - 10); },
+      d: function (c, t) { linie(c, [[k.x, o], [k.x + k.w, o]], false, true); etikett(c, t, x, o - ry - 9); }
+    };
+  },
+  kegel: function (g) {
+    var k = kasten(g), rx = k.w / 2, ry = Math.min(rx * 0.35, k.h / 4), x = k.x + rx, u = k.y + k.h - ry;
+    var Sp = [x, k.y], P = [k.x + k.w, u], Lp = [k.x, u], Z = [x, u];
+    return {
+      h: function (c, t) { etikett(c, t, x - 6, (k.y + u) / 2, 'right'); },
+      r: function (c, t) { etikett(c, t, x + rx / 2, u - 10); },
+      s: function (c, t) { var m = mitte(Sp, P); etikett(c, t, m[0] + 9, m[1], 'left'); },
+      al: function (c, t) { bogen(c, P, Sp, Z, 22); etikett(c, t, P[0] - 34, u + 14); },
+      phi: function (c, t) { bogen(c, Sp, Z, P, 18); etikett(c, t, x + 14, k.y + 10, 'left'); },
+      om: function (c, t) { bogen(c, Sp, Lp, P, 32); etikett(c, t, x - 14, k.y + 10, 'right'); }
+    };
+  },
+  kugel: function (g) {
+    var k = kasten(g), r = Math.min(k.w, k.h) / 2, x = k.x + r, y = k.y + r;
+    return { r: function (c, t) { etikett(c, t, x + r / 2, y - 10); } };
+  },
+  dreieck: function (g) {
+    var p = [[g[0], g[1]], [g[2], g[3]], [g[4], g[5]]], m = [(g[0] + g[2] + g[4]) / 3, (g[1] + g[3] + g[5]) / 3];
+    return {
+      a: function (c, t) { anSeite(c, t, p[1], p[2], m); },
+      b: function (c, t) { anSeite(c, t, p[2], p[0], m); },
+      c: function (c, t) { anSeite(c, t, p[0], p[1], m); },
+      al: function (c, t) { bogen(c, p[0], p[1], p[2], 18, t); },
+      be: function (c, t) { bogen(c, p[1], p[2], p[0], 18, t); },
+      ga: function (c, t) { bogen(c, p[2], p[0], p[1], 18, t); }
+    };
+  },
+  rechtwinklig: function (g) {
+    var a = [g[0], g[1]], b = [g[2], g[3]], e = [g[0], g[3]], nichts = function () {};
+    return { a: nichts, b: nichts, c: nichts, al: nichts, be: function (c, t) { bogen(c, a, b, e, 18, t); } };
+  }
+};
+function umriss(s) {
+  var g = s.g;
+  if (s.form === 'dreieck') {
+    var x = [g[0], g[2], g[4]], y = [g[1], g[3], g[5]];
+    return { x: Math.min.apply(null, x), y: Math.min.apply(null, y), w: Math.max.apply(null, x) - Math.min.apply(null, x), h: Math.max.apply(null, y) - Math.min.apply(null, y) };
+  }
+  return kasten(g);
+}
+// Größen ohne feste Stelle (Fläche, Volumen …) stehen als Zeilen unter der Zeichnung
+function notizen(s) {
+  var an = s.beschr && ANKER[s.form] ? ANKER[s.form](s.g) : {};
+  return Object.keys(s.beschr || {}).filter(function (id) { return !an[id]; });
+}
+function beschriftung(c, s) {
+  if (!hat(s) || !ANKER[s.form]) return;
+  var an = ANKER[s.form](s.g), nn = [];
+  Object.keys(s.beschr).forEach(function (id) {
+    if (an[id]) an[id](c, s.beschr[id]); else nn.push(s.beschr[id]);
+  });
+  var u = umriss(s);
+  nn.forEach(function (t, i) { etikett(c, t, u.x, u.y + u.h + 20 + i * 17, 'left'); });
+}
+
 /* ---------- Die Formen ---------- */
 var F = {
   strecke: function (c, g, s) {
@@ -166,7 +284,7 @@ var F = {
     p.forEach(function (q, i) {
       var l = lang(m, q) || 1;
       text(c, 'ABC'[i], q[0] + (q[0] - m[0]) / l * 14, q[1] + (q[1] - m[1]) / l * 14, 14);
-      if (s.masse) {
+      if (s.masse && !hat(s)) {
         var n = p[(i + 1) % 3];
         anSeite(c, zahl(lang(q, n) / CM) + ' cm', q, n, m);
         var andere = p[(i + 2) % 3];
@@ -190,10 +308,10 @@ var F = {
     var x = Math.sign(b[0] - e[0]) * 12, y = Math.sign(a[1] - e[1]) * 12;
     linie(c, [plus(e, x, 0), plus(e, x, y), plus(e, 0, y)]);
     punktMarke(c, plus(e, x / 2, y / 2));
-    bogen(c, b, a, e, 26, 'α');
-    anSeite(c, s.masse ? 'a = ' + zahl(lang(a, e) / CM) + ' cm' : 'a', a, e, [m[0] + (e[0] < m[0] ? 20 : -20), m[1]]);
-    anSeite(c, s.masse ? 'b = ' + zahl(lang(e, b) / CM) + ' cm' : 'b', e, b, m);
-    anSeite(c, s.masse ? 'c = ' + zahl(lang(a, b) / CM) + ' cm' : 'c', a, b, m);
+    bogen(c, b, a, e, 26, hat(s, 'al') ? s.beschr.al : 'α');
+    anSeite(c, hat(s, 'a') ? s.beschr.a : s.masse ? 'a = ' + zahl(lang(a, e) / CM) + ' cm' : 'a', a, e, [m[0] + (e[0] < m[0] ? 20 : -20), m[1]]);
+    anSeite(c, hat(s, 'b') ? s.beschr.b : s.masse ? 'b = ' + zahl(lang(e, b) / CM) + ' cm' : 'b', e, b, m);
+    anSeite(c, hat(s, 'c') ? s.beschr.c : s.masse ? 'c = ' + zahl(lang(a, b) / CM) + ' cm' : 'c', a, b, m);
   },
   einheitskreis: function (c, g) {
     var m = [g[0], g[1]], r = lang(m, [g[2], g[3]]), w = Math.atan2(g[3] - g[1], g[2] - g[0]);
@@ -273,7 +391,7 @@ var F = {
     linie(c, [A, E, Fv], false, true);
     linie(c, [E, G], false, true);
   },
-  pyramide: function (c, g) {
+  pyramide: function (c, g, s) {
     var k = kasten(g), d = Math.min(k.w * 0.3, k.h * 0.25);
     var A = [k.x, k.y + k.h], Bv = [k.x + k.w - d, k.y + k.h], C = plus(Bv, d, -d), D = plus(A, d, -d);
     var M = mitte(A, C), S = [M[0], k.y];
@@ -284,7 +402,7 @@ var F = {
     linie(c, [D, S], false, true);
     linie(c, [S, M], false, true);
     punktMarke(c, M);
-    text(c, 'h', M[0] + 9, (M[1] + S[1]) / 2);
+    if (!hat(s, 'h')) text(c, 'h', M[0] + 9, (M[1] + S[1]) / 2);
   },
   zylinder: function (c, g) {
     var k = kasten(g), rx = k.w / 2, ry = Math.min(rx * 0.35, k.h / 4), x = k.x + rx, o = k.y + ry, u = k.y + k.h - ry;
@@ -294,24 +412,24 @@ var F = {
     linie(c, [[k.x, o], [k.x, u]]);
     linie(c, [[k.x + k.w, o], [k.x + k.w, u]]);
   },
-  kegel: function (c, g) {
+  kegel: function (c, g, s) {
     var k = kasten(g), rx = k.w / 2, ry = Math.min(rx * 0.35, k.h / 4), x = k.x + rx, u = k.y + k.h - ry;
     ellipse(c, x, u, rx, ry, 0, Math.PI);
     ellipse(c, x, u, rx, ry, Math.PI, Math.PI * 2, true);
     linie(c, [[k.x, u], [x, k.y], [k.x + k.w, u]]);
     linie(c, [[x, k.y], [x, u], [k.x + k.w, u]], false, true);
     punktMarke(c, [x, u]);
-    text(c, 'h', x - 9, (k.y + u) / 2);
-    text(c, 'r', x + rx / 2, u - 8);
+    if (!hat(s, 'h')) text(c, 'h', x - 9, (k.y + u) / 2);
+    if (!hat(s, 'r')) text(c, 'r', x + rx / 2, u - 8);
   },
-  kugel: function (c, g) {
+  kugel: function (c, g, s) {
     var k = kasten(g), r = Math.min(k.w, k.h) / 2, x = k.x + r, y = k.y + r;
     c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
     ellipse(c, x, y, r, r * 0.35, 0, Math.PI);
     ellipse(c, x, y, r, r * 0.35, Math.PI, Math.PI * 2, true);
     linie(c, [[x, y], [x + r, y]], false, true);
     punktMarke(c, [x, y]);
-    text(c, 'r', x + r / 2, y - 9);
+    if (!hat(s, 'r')) text(c, 'r', x + r / 2, y - 9);
   }
 };
 function quader(c, o, w, h, d) {
@@ -351,11 +469,20 @@ window.Formen = {
     c.lineWidth = s.dicke;
     c.lineCap = c.lineJoin = 'round';
     F[s.form](c, s.g, s);
+    beschriftung(c, s);
     c.restore();
   },
   pruefeTerm: function (t) { lies(t); },
+  // Gibt es für diese Form eine Stelle für Maße?
+  beschriftbar: function (form) { return !!ANKER[form]; },
+  // Setzt die Maße (id → Text) und merkt die Eingaben, ohne die Zeichnung zu ändern
+  beschriften: function (s, beschr, rw) {
+    var leer = !Object.keys(beschr || {}).length;
+    if (leer) { delete s.beschr; delete s.rw; } else { s.beschr = beschr; s.rw = rw; }
+    s.p = Formen.grenzen(s.form, s.g, leer ? 0 : notizen(s).length);
+  },
   // Belegter Bereich, damit neue Überschriften darunter landen
-  grenzen: function (form, g) {
+  grenzen: function (form, g, zeilen) {
     var x = [g[0], g[2]], y = [g[1], g[3]];
     if (form === 'kreis' || form === 'einheitskreis' || form === 'winkel') {
       var r = Math.hypot(g[2] - g[0], g[3] - g[1]) * (form === 'einheitskreis' ? 1.3 : 1);
@@ -364,8 +491,9 @@ window.Formen = {
     }
     if (form === 'dreieck') { x.push(g[4]); y.push(g[5]); }
     function in_(v, max) { return Math.round(Math.max(0, Math.min(max, v))); }
+    var extra = zeilen ? 20 + 17 * zeilen : 0;
     return [in_(Math.min.apply(null, x), B), in_(Math.min.apply(null, y), H), 0.5,
-            in_(Math.max.apply(null, x), B), in_(Math.max.apply(null, y), H), 0.5];
+            in_(Math.max.apply(null, x), B), in_(Math.max.apply(null, y) + extra, H), 0.5];
   }
 };
 })();
