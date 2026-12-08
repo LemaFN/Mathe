@@ -36,6 +36,14 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #texte textarea { position: absolute; margin: 0; padding: 0; border: 0; background: transparent; resize: none; overflow: hidden; font: 16px/18.9px Arial, Helvetica, sans-serif; user-select: text; -webkit-user-select: text; }
 .text #texte, .text #texte textarea { pointer-events: auto; }
 .text #texte textarea:focus { outline: 1px dashed #0057d8; }
+#masseFelder { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#masseFelder input { position: absolute; width: 46px; height: 24px; box-sizing: border-box; padding: 0 3px; margin: 0; border: 1.5px solid #0057d8; border-radius: 6px; background: #fffbe0; color: #000; font: 16px Arial, Helvetica, sans-serif; text-align: center; pointer-events: auto; touch-action: manipulation; }
+#masseFelder input.auto { background: #e4f7e4; border-color: #14823c; font-style: italic; }
+#masseFelder input:focus { outline: 2px solid #0057d8; z-index: 2; width: 74px; }
+#masseLeiste { position: fixed; left: 8px; bottom: 8px; z-index: 4; display: none; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100vw - 90px); padding: 8px; border: 1px solid #777; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35); font-size: 13px; }
+#masseLeiste select { font-size: 15px; }
+#masseMeldung { flex-basis: 100%; margin: 0; font-size: 12px; color: #b00020; }
+@media print { #masseFelder, #masseLeiste { display: none !important; } }
 #druck { display: none; }
 dialog { width: min(420px, calc(100vw - 24px)); border: 1px solid #888; border-radius: 12px; padding: 16px; font-size: 14px; }
 dialog h2 { margin: 0 0 8px; font-size: 18px; }
@@ -128,7 +136,16 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
         <option value="wuerfel">Würfel</option>
         <option value="quader">Quader</option>
         <option value="prisma">Prisma</option>
-        <option value="pyramide">Pyramide</option>
+        <option value="pyramide3">Dreieckspyramide</option>
+        <option value="pyramide">Pyramide (Viereck)</option>
+        <option value="pyramide5">Fünfeckspyramide</option>
+        <option value="pyramide6">Sechseckspyramide</option>
+        <option value="pyramide7">Siebeneckspyramide</option>
+        <option value="pyramide8">Achteckspyramide</option>
+        <option value="pyramide9">Neuneckspyramide</option>
+        <option value="pyramide10">Zehneckspyramide</option>
+        <option value="pyramide11">Elfeckspyramide</option>
+        <option value="pyramide12">Zwölfeckspyramide</option>
         <option value="zylinder">Zylinder</option>
         <option value="kegel">Kegel</option>
         <option value="kugel">Kugel</option>
@@ -141,6 +158,14 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
     <span id="hinweis" class="klein">Auf dem Blatt ziehen</span>
   </div>
 </header>
+<div id="masseLeiste" role="group" aria-label="Maße eintragen">
+  <b id="masseTitel">📏 Maße</b>
+  <select id="masseEinheit" aria-label="Einheit"><option>cm</option><option>mm</option><option>dm</option><option>m</option></select>
+  <button id="masseRechnen" title="Aus deinen Maßen alles Berechenbare ausrechnen und in die Felder schreiben">🧮 Rest berechnen</button>
+  <button id="masseWeg" title="Rechenweg Schritt für Schritt ansehen">Rechenweg</button>
+  <button id="masseFertig">✔ Fertig</button>
+  <p id="masseMeldung" role="alert"></p>
+</div>
 <button id="rechnerKnopf" type="button" title="Rechner: Gleichungen, Brüche, Körper und Dreiecke Schritt für Schritt" aria-label="Rechner öffnen">🧮</button>
 <main>
   <div id="aufgabe"><div id="aufgabeInnen"><iframe id="rahmen" title="Aufgabenstellung"></iframe></div></div>
@@ -150,6 +175,7 @@ dialog .leiste { flex-wrap: wrap; overflow: visible; }
       <canvas id="tinte"></canvas>
       <canvas id="vorschau"></canvas>
       <div id="texte"></div>
+      <div id="masseFelder"></div>
     </div>
   </div>
 </main>
@@ -616,6 +642,7 @@ function groesse() {
   });
   zeichneGrund();
   neuZeichnen();
+  masseFelderLegen();
 }
 
 /* ---------- Formen ---------- */
@@ -672,6 +699,7 @@ function uebernimm(s) {
 function formZuruecksetzen() {
   ecken = [];
   masseAus();
+  masseEnde();
   leereVorschau();
   var art = $('form').value;
   $('hinweis').textContent = art === 'dreieck' ? 'Nacheinander 3 Ecken antippen'
@@ -703,25 +731,118 @@ function formAn(pt) {
   }
   return null;
 }
+var masseForm = null, masseEnth = {};
+function leseZahl(t) {
+  t = String(t || '').trim().replace(',', '.').replace(/\s*(°|(mm|cm|dm|km|m)[²³23]?)$/, '');
+  var v = Number(t);
+  return t && isFinite(v) && v > 0 ? v : null;
+}
+function zahlText(v) { return (Math.round(v * 100) / 100).toString().replace('.', ','); }
+function masseFelderLegen() {
+  if (!masseForm) return;
+  $('masseFelder').querySelectorAll('input').forEach(function (f) {
+    var x = Number(f.dataset.x) * massstab, y = Number(f.dataset.y) * massstab, w = 46;
+    var l = f.dataset.ausr === 'left' ? x : f.dataset.ausr === 'right' ? x - w : x - w / 2;
+    f.style.left = Math.max(0, l) + 'px'; f.style.top = Math.max(0, y - 12) + 'px';
+  });
+}
+// Stellt aus den Feldern die Beschriftung der Form zusammen (Zeichnung bleibt unverändert)
+function masseSpeichern() {
+  var s = masseForm;
+  if (!s) return;
+  var einheit = $('masseEinheit').value, labels = {}, roh = {}, auto = [], notizen = masseEnth.notizen || {};
+  $('masseFelder').querySelectorAll('input').forEach(function (f) {
+    var v = leseZahl(f.value);
+    if (v === null) return;
+    roh[f.dataset.id] = f.value.trim();
+    if (f.classList.contains('auto')) auto.push(f.dataset.id);
+    labels[f.dataset.id] = f.dataset.name + ' = ' + zahlText(v) + (f.dataset.winkel === '1' ? '°' : ' ' + einheit);
+  });
+  Object.keys(notizen).forEach(function (id) { labels[id] = notizen[id]; });
+  Formen.beschriften(s, labels, { werte: roh, einheit: einheit, auto: auto, notizen: notizen });
+  speichere();
+}
+function masseMeldung(t) { $('masseMeldung').textContent = t || ''; }
 function masseOeffnen(pt) {
   var s = formAn(pt);
   if (!s) { $('hinweis').textContent = 'Hier ist keine passende Zeichnung. Tippe direkt auf einen Körper oder ein Dreieck (Prisma geht noch nicht).'; return; }
   masseAus();
   $('hinweis').textContent = 'Auf dem Blatt ziehen';
-  Rechner.beschrifte({
-    form: s.form, rw: s.rw, insHeft: rechnerInsHeft, holeZeilen: rechnerZeilen,
-    ok: function (labels, rw) { Formen.beschriften(s, labels, rw); neuZeichnen(); speichere(); }
+  masseEnde();
+  masseForm = s; masseEnth = { notizen: {} };
+  var rw = s.rw || {};
+  Formen.aktiv = s;
+  var box = $('masseFelder');
+  box.textContent = '';
+  Formen.felder(s.form, s.g).forEach(function (f) {
+    var i = document.createElement('input');
+    i.type = 'text'; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.setAttribute('autocapitalize', 'off');
+    i.placeholder = f.name; i.setAttribute('aria-label', f.name + (f.winkel ? ' (Winkel)' : ''));
+    i.dataset.id = f.id; i.dataset.name = f.name; i.dataset.winkel = f.winkel ? '1' : '0';
+    i.dataset.x = f.x; i.dataset.y = f.y; i.dataset.ausr = f.ausr;
+    if (rw.werte && rw.werte[f.id]) i.value = rw.werte[f.id];
+    if (rw.auto && rw.auto.indexOf(f.id) >= 0) i.classList.add('auto');
+    i.addEventListener('input', function () { i.classList.remove('auto'); masseMeldung(''); masseSpeichern(); });
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var l = Array.from(box.querySelectorAll('input')), n = l[l.indexOf(i) + 1]; if (n) n.focus(); else i.blur(); } });
+    box.appendChild(i);
   });
+  if (rw.einheit) $('masseEinheit').value = rw.einheit;
+  if (rw.notizen) masseEnth.notizen = Object.assign({}, rw.notizen);
+  $('masseLeiste').style.display = 'flex';
+  masseMeldung('Tippe in ein Feld neben dem Buchstaben und schreib die Zahl hin.');
+  masseFelderLegen();
+  neuZeichnen();
 }
-$('funktion').onclick = function () {
-  var systeme = seite().striche.filter(function (s) { return s.form === 'koordinaten'; });
-  if (!systeme.length) { alert('Zeichne zuerst ein Koordinatensystem (unter „Funktionen“).'); return; }
-  var term = prompt('Funktionsterm, z. B. 2x+1 oder x²-4x+3\ny =');
-  if (!term || !term.trim()) return;
-  try { Formen.pruefeTerm(term); } catch (e) { alert(e.message); return; }
-  var k = systeme[systeme.length - 1];
-  uebernimm({ a: kennung, form: 'funktion', g: k.g, term: term.trim().slice(0, 80), farbe: farbe,
-    dicke: Number($('dicke').value), p: k.p });
+function masseEnde() {
+  if (!masseForm) return;
+  masseSpeichern();
+  masseForm = null; Formen.aktiv = null;
+  $('masseFelder').textContent = '';
+  $('masseLeiste').style.display = 'none';
+  neuZeichnen();
+}
+function masseWerte() {
+  var g = {};
+  $('masseFelder').querySelectorAll('input').forEach(function (f) {
+    var v = leseZahl(f.value);
+    if (v !== null && !f.classList.contains('auto')) g[f.dataset.id] = v;
+  });
+  return g;
+}
+$('masseEinheit').onchange = function () { masseSpeichern(); };
+$('masseFertig').onclick = masseEnde;
+$('masseRechnen').onclick = function () {
+  if (!masseForm) return;
+  var gegeben = masseWerte();
+  if (!Object.keys(gegeben).length) { masseMeldung('Trag zuerst mindestens ein Maß ein.'); return; }
+  var r = Rechner.fuerForm(masseForm.form, gegeben);
+  if (!r) return;
+  if (r.widerspruch) { masseMeldung(r.text || 'Diese Maße passen nicht zusammen.'); return; }
+  var einheit = $('masseEinheit').value, neu = 0;
+  $('masseFelder').querySelectorAll('input').forEach(function (f) {
+    if (f.id in gegeben || f.dataset.id in gegeben) return;
+    var v = r.werte[f.dataset.id];
+    if (v === undefined) { if (f.classList.contains('auto')) { f.value = ''; f.classList.remove('auto'); } return; }
+    f.value = zahlText(v); f.classList.add('auto'); neu++;
+  });
+  // Flächen und Volumen haben keine feste Stelle: Zeilen unter der Zeichnung
+  var notizen = {};
+  ['A', 'G', 'M', 'O', 'V'].forEach(function (id) {
+    if (r.werte[id] === undefined || id in gegeben) return;
+    var e = r.einheit(id).replace('cm', einheit);
+    notizen[id] = r.zeichen(id) + ' = ' + zahlText(r.werte[id]) + ' ' + e;
+  });
+  masseEnth.notizen = notizen;
+  masseSpeichern();
+  masseFelderLegen();
+  masseMeldung(neu || Object.keys(notizen).length ? 'Fertig. Grün (kursiv) = berechnet. Du kannst jedes Feld ändern oder leeren.' : 'Aus diesen Maßen lässt sich noch nichts weiter berechnen. Es fehlt eine Angabe.');
+};
+$('masseWeg').onclick = function () {
+  if (!masseForm) return;
+  var werte = {};
+  $('masseFelder').querySelectorAll('input').forEach(function (f) { if (leseZahl(f.value) !== null && !f.classList.contains('auto')) werte[f.dataset.id] = String(leseZahl(f.value)); });
+  if (!Object.keys(werte).length) { masseMeldung('Trag zuerst ein Maß ein, dann zeige ich den Rechenweg.'); return; }
+  Rechner.zeigeFuer({ form: masseForm.form, werte: werte, einheit: $('masseEinheit').value, insHeft: rechnerInsHeft, holeZeilen: rechnerZeilen });
 };
 
 /* ---------- Eingabe mit Stift, Finger, Maus ---------- */
@@ -764,6 +885,7 @@ function strichAbbrechen() {
 }
 
 rahmen.addEventListener('pointerdown', function (e) {
+  if (e.target.closest && e.target.closest('#masseFelder')) return;   // Eingabefelder an der Zeichnung
   if (!geladen || werkzeug === 'text') return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
@@ -963,6 +1085,7 @@ function knoepfe() {
   $('seite').textContent = (daten.aktuell + 1) + ' / ' + daten.seiten.length;
 }
 function zeigeSeite() {
+  masseEnde();
   wiederholen = [];
   letztesFeld = null;
   ecken = [];
