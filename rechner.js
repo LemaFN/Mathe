@@ -191,10 +191,14 @@ var KOERPER = {
     k.produkt('A', 1 / 2, '1/2', ['c', 'h'], 'Fläche aus Grundseite und Höhe.');
     return k;
   } },
-  dreieck: { name: 'Allgemeines Dreieck (Sinus-/Kosinussatz, Höhe einzeichnen)', baue: function () {
+  dreieck: { name: 'Allgemeines Dreieck (Sinus-/Kosinussatz, Höhe einzeichnen)', mitH: true, baue: function (basis) {
+    basis = basis === undefined ? 2 : basis;
+    var S3 = ['a', 'b', 'c'], W3 = ['al', 'be', 'ga'], bs = S3[basis], hz = 'h' + bs;
+    var li = (basis + 1) % 3, re = (basis + 2) % 3;     // Winkel am linken / rechten Ende der Grundseite
+    var sl = S3[re], sr = S3[li];                       // Seite am linken Ende (nicht Grundseite) / am rechten Ende
     var k = baue([['a', 'a', 'Seite a', L], ['b', 'b', 'Seite b', L], ['c', 'c', 'Seite c', L], ['al', 'α', 'Winkel gegenüber a', W],
       ['be', 'β', 'Winkel gegenüber b', W], ['ga', 'γ', 'Winkel gegenüber c', W], ['A', 'A', 'Flächeninhalt', F],
-      ['hc', 'hc', 'Höhe auf c (eingezeichnet)', L], ['p', 'p', 'Stück von c links der Höhe (A bis Fußpunkt)', L], ['q', 'q', 'Stück von c rechts der Höhe', L]]);
+      ['h', hz, 'Höhe auf ' + bs + ' (eingezeichnet)', L], ['p', 'p', 'Stück von ' + bs + ' links der Höhe', L], ['q', 'q', 'Stück von ' + bs + ' rechts der Höhe', L]]);
     var seiten = [['a', 'al'], ['b', 'be'], ['c', 'ga']], z = k.z;
     k.winkelsumme(180, ['al', 'be', 'ga'], 'Winkelsumme im Dreieck.');
     seiten.forEach(function (x, i) {
@@ -219,20 +223,25 @@ var KOERPER = {
       k.regel('A', [p, q, w], function (v) { return v[p] * v[q] * sin(v[w]) / 2; }, 'Fläche aus zwei Seiten und dem Winkel dazwischen.',
         'A = 1/2 · ' + p + ' · ' + q + ' · sin ' + z(w), function (v) { return '1/2 · ' + zahl(v[p]) + ' · ' + zahl(v[q]) + ' · sin ' + zahl(v[w]) + '°'; }, 1);
     });
-    // Höhe auf c einzeichnen: zwei rechtwinklige Dreiecke (gilt, solange α und β spitz sind)
-    k.rechtwinklig(['hc', 1], ['p', 1], ['b', 1], ['al', 1], 'A – Fußpunkt – C (links der eingezeichneten Höhe)', 'hoehe1');
-    k.rechtwinklig(['hc', 1], ['q', 1], ['a', 1], ['be', 1], 'Fußpunkt – B – C (rechts der eingezeichneten Höhe)', 'hoehe2');
-    k.regel('c', ['p', 'q'], function (v) { return v.p + v.q; }, 'Die Höhe teilt die Seite c in die Stücke p und q.', 'c = p + q', function (v) { return zahl(v.p) + ' + ' + zahl(v.q); }, 1, 'hoehe');
-    k.regel('p', ['c', 'q'], function (v) { return v.c - v.q; }, 'Die Höhe teilt die Seite c in die Stücke p und q.', 'p = c − q', function (v) { return zahl(v.c) + ' − ' + zahl(v.q); }, 2, 'hoehe');
-    k.regel('q', ['c', 'p'], function (v) { return v.c - v.p; }, 'Die Höhe teilt die Seite c in die Stücke p und q.', 'q = c − p', function (v) { return zahl(v.c) + ' − ' + zahl(v.p); }, 2, 'hoehe');
-    k.produkt('A', 1 / 2, '1/2', ['c', 'hc'], 'Fläche aus Grundseite c und Höhe hc.');
-    // Die Stücke p und q liegen nur bei spitzen Winkeln α und β innerhalb von c
+    // Höhe auf die gewählte Seite: sie teilt das Dreieck in zwei rechtwinklige Dreiecke (gilt, solange die Winkel an der Grundseite spitz sind)
+    var wl = W3[li], wr = W3[re], V3 = 'ABC';
+    k.rechtwinklig(['h', 1], ['p', 1], [sl, 1], [wl, 1], V3[li] + ' – Fußpunkt – ' + V3[basis] + ' (links der eingezeichneten Höhe)', 'hoehe1');
+    k.rechtwinklig(['h', 1], ['q', 1], [sr, 1], [wr, 1], 'Fußpunkt – ' + V3[re] + ' – ' + V3[basis] + ' (rechts der eingezeichneten Höhe)', 'hoehe2');
+    k.regel(bs, ['p', 'q'], function (v) { return v.p + v.q; }, 'Die Höhe teilt die Seite ' + bs + ' in die Stücke p und q.', bs + ' = p + q', function (v) { return zahl(v.p) + ' + ' + zahl(v.q); }, 1, 'hoehe');
+    k.regel('p', [bs, 'q'], function (v) { return v[bs] - v.q; }, 'Die Höhe teilt die Seite ' + bs + ' in die Stücke p und q.', 'p = ' + bs + ' − q', function (v) { return zahl(v[bs]) + ' − ' + zahl(v.q); }, 2, 'hoehe');
+    k.regel('q', [bs, 'p'], function (v) { return v[bs] - v.p; }, 'Die Höhe teilt die Seite ' + bs + ' in die Stücke p und q.', 'q = ' + bs + ' − p', function (v) { return zahl(v[bs]) + ' − ' + zahl(v.p); }, 2, 'hoehe');
+    k.produkt('A', 1 / 2, '1/2', [bs, 'h'], 'Fläche aus Grundseite ' + bs + ' und Höhe ' + hz + '.');
+    // Direkt aus Seite und Winkel (gilt auch bei stumpfen Winkeln)
+    k.regel('h', [sl, wl], function (v) { return v[sl] * sin(v[wl]); }, 'Die Höhe ' + hz + ' ist Gegenkathete im Dreieck links der Höhe.', hz + ' = ' + sl + ' · sin ' + z(wl), function (v) { return zahl(v[sl]) + ' · sin ' + zahl(v[wl]) + '°'; }, 2, 'hoehe');
+    k.regel('h', [sr, wr], function (v) { return v[sr] * sin(v[wr]); }, 'Die Höhe ' + hz + ' ist Gegenkathete im Dreieck rechts der Höhe.', hz + ' = ' + sr + ' · sin ' + z(wr), function (v) { return zahl(v[sr]) + ' · sin ' + zahl(v[wr]) + '°'; }, 2, 'hoehe');
+    // Die Stücke p und q liegen nur bei spitzen Winkeln an der Grundseite innerhalb von ihr
     k.regeln.forEach(function (r) {
-      if (/^hoehe/.test(r.dreieck || '') && (r.out === 'p' || r.out === 'q' || r.out === 'c')) {
-        r.ins = r.ins.concat(['al', 'be']);
-        r.bed = function (v) { return v.al < 90 && v.be < 90; };
+      if (/^hoehe/.test(r.dreieck || '') && (r.out === 'p' || r.out === 'q' || r.out === bs)) {
+        r.ins = r.ins.concat([wl, wr]);
+        r.bed = function (v) { return v[wl] < 90 && v[wr] < 90; };
       }
     });
+    k.basis = basis;
     return k;
   } }
 };
@@ -316,23 +325,34 @@ function dreieckGeo(art, w) {
   var cw = Math.max(-1, Math.min(1, (b * b + c * c - a * a) / (2 * b * c))), t = Math.acos(cw);
   return { A: [0, 0], B: [c, 0], C: [b * Math.cos(t), b * Math.sin(t)] };
 }
+// Verhältnis aus zwei Längen, grob begrenzt, damit die Skizze lesbar bleibt
+function verh(zaehler, nenner, lo, hi, vorgabe) {
+  if (!(zaehler > 0 && nenner > 0)) return vorgabe;
+  return Math.max(lo, Math.min(hi, zaehler / nenner));
+}
 function skizze(c, art, n, marke, geo) {
   var x = c.getContext('2d');
   x.setTransform(c.width / 300, 0, 0, c.width / 300, 0, 0);
   x.clearRect(0, 0, 300, 210);
   x.lineWidth = 1.3; x.strokeStyle = '#222'; x.font = '13px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  function halo(t, px, py) { x.save(); x.lineJoin = 'round'; x.lineWidth = 4; x.strokeStyle = '#fff'; x.strokeText(t, px, py); x.restore(); x.fillText(t, px, py); }
   function weg(p, zu) { x.beginPath(); p.forEach(function (q, i) { x[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); if (zu) x.closePath(); }
   function linie(p, gestrichelt) { x.setLineDash(gestrichelt ? [5, 4] : []); weg(p); x.stroke(); x.setLineDash([]); }
   function flaeche(m, p) { if (marke !== m) return; x.fillStyle = FARBEN[m]; weg(p, true); x.fill(); }
-  function text(t, p, dx, dy) { x.fillStyle = '#000'; x.fillText(t, p[0] + (dx || 0), p[1] + (dy || 0)); }
+  function text(t, p, dx, dy) { x.fillStyle = '#000'; halo(t, p[0] + (dx || 0), p[1] + (dy || 0)); }
   function mitte(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
   var M = [150, 160], S = [150, 20];
 
+  var gw0 = (geo && geo.w) || {}, lab0 = (geo && geo.l) || {};
+  var L0 = function (id, std) { return lab0[id] || std; };
   if (art === 'pyramide') {
+    // Form wächst mit den Werten: Verhältnis Höhe zu Mittelpunkt-Ecke-Abstand
+    var rv = verh(gw0.h, gw0.ru, 0.3, 3, 1.15), RX = Math.min(110, 130 / rv), HH = RX * rv;
+    M = [150, 160]; S = [150, M[1] - HH];
     var ecken = [], versatz = 90 - 180 / n - (n === 4 ? 20 : 0);
     for (var i = 0; i < n; i++) {
       var w = (versatz + i * 360 / n) * GRAD;
-      ecken.push([M[0] + 105 * Math.cos(w), M[1] + 38 * Math.sin(w)]);
+      ecken.push([M[0] + RX * Math.cos(w), M[1] + RX * 0.36 * Math.sin(w)]);
     }
     var P = ecken[0], R = ecken[1], Q = mitte(P, R);
     flaeche('grund', [M, P, Q]); flaeche('kante', [M, P, S]); flaeche('flaeche', [M, Q, S]); flaeche('mantel', [S, Q, P]);
@@ -343,25 +363,32 @@ function skizze(c, art, n, marke, geo) {
       linie([e, S], e[1] < M[1] - 20);
     });
     linie([M, S], true); linie([M, P], true); linie([M, Q], true); linie([S, Q]); linie([S, P]);
-    text('h', mitte(M, S), -9); text('s', mitte(S, P), 11, -4); text('hₛ', mitte(S, Q), -10, 12);
-    text('a', mitte(P, R), -4, 13); text('rᵤ', mitte(M, P), 10, -7); text('rᵢ', mitte(M, Q), -11, 5);
-    text('α', P, -20, -14); text('S', S, 0, -10); text('M', M, -10, -6);
+    x.textAlign = 'right'; text(L0('h', 'h'), mitte(M, S), -5); x.textAlign = 'left'; text(L0('s', 's'), mitte(S, P), 7, -4); x.textAlign = 'center';
+    text(L0('hs', 'hₛ'), mitte(S, Q), -10, 12);
+    text(L0('a', 'a'), mitte(P, R), -4, 13); text(L0('ru', 'rᵤ'), mitte(M, P), 10, -7); text(L0('ri', 'rᵢ'), mitte(M, Q), -11, 5);
+    text(L0('al', 'α'), P, -20, -14); text('S', S, 0, -10); text('M', M, -10, -6);
   } else if (art === 'kegel') {
-    var Pk = [255, 160];
-    flaeche('kante', [M, Pk, S]);
-    x.beginPath(); x.ellipse(M[0], M[1], 105, 34, 0, 0, Math.PI); x.stroke();
-    x.setLineDash([5, 4]); x.beginPath(); x.ellipse(M[0], M[1], 105, 34, 0, Math.PI, 2 * Math.PI); x.stroke(); x.setLineDash([]);
-    linie([[45, 160], S, Pk]); linie([M, S], true); linie([M, Pk], true);
-    text('h', mitte(M, S), -9); text('r', mitte(M, Pk), 0, -9); text('s', mitte(S, Pk), 11, -4); text('α', Pk, -24, -10); text('φ', S, 8, 28);
+    var rk = verh(gw0.h, gw0.r, 0.3, 3, 1.15), RK = Math.min(110, 130 / rk), HK = RK * rk, MK = [150, 160], SK = [150, MK[1] - HK];
+    var Pk = [MK[0] + RK, MK[1]], Lk = [MK[0] - RK, MK[1]];
+    flaeche('kante', [MK, Pk, SK]);
+    x.beginPath(); x.ellipse(MK[0], MK[1], RK, RK * 0.32, 0, 0, Math.PI); x.stroke();
+    x.setLineDash([5, 4]); x.beginPath(); x.ellipse(MK[0], MK[1], RK, RK * 0.32, 0, Math.PI, 2 * Math.PI); x.stroke(); x.setLineDash([]);
+    linie([Lk, SK, Pk]); linie([MK, SK], true); linie([MK, Pk], true);
+    x.textAlign = 'right'; text(L0('h', 'h'), mitte(MK, SK), -5); x.textAlign = 'left'; text(L0('s', 's'), mitte(SK, Pk), 7, -4); x.textAlign = 'center';
+    text(L0('r', 'r'), mitte(MK, Pk), 0, -9); x.textAlign = Pk[0] > 205 ? 'right' : 'left'; text(L0('al', 'α'), Pk, Pk[0] > 205 ? -8 : 8, -24); x.textAlign = 'center'; text(L0('phi', 'φ'), SK, 9, 30);
   } else if (art === 'quader') {
-    var A = [50, 180], B = [200, 180], C = [250, 135], D = [100, 135], A2 = [50, 80], B2 = [200, 80], C2 = [250, 35], D2 = [100, 35];
+    var mx = Math.max(gw0.a || 0, gw0.b || 0, gw0.c || 0), ra = verh(gw0.a, mx, 0.25, 1, 1), rb = verh(gw0.b, mx, 0.25, 1, 0.5), rc = verh(gw0.c, mx, 0.25, 1, 0.65);
+    if (!mx) { ra = 1; rb = 0.5; rc = 0.65; }
+    var wq = 165 * ra, dq = 80 * rb, hq = 120 * rc, X0 = 150 - (wq + dq) / 2, Y0 = 105 + (hq - dq * 0.9) / 2 + 10;
+    var A = [X0, Y0], B = [X0 + wq, Y0], C = [X0 + wq + dq, Y0 - dq * 0.9], D = [X0 + dq, Y0 - dq * 0.9];
+    var A2 = [A[0], A[1] - hq], B2 = [B[0], B[1] - hq], C2 = [C[0], C[1] - hq], D2 = [D[0], D[1] - hq];
     flaeche('grund', [A, B, C]); flaeche('kante', [A, C, C2]);
     linie([A, B, C, C2, D2, A2, A]); linie([A2, B2, C2]); linie([B, B2]);
     linie([A, D, C], true); linie([D, D2], true); linie([A, C], true); linie([A, C2], true);
-    text('a', mitte(A, B), 0, 12); text('b', mitte(B, C), 11, 6); text('c', mitte(C, C2), 11); text('d', mitte(A, C), 18, 4);
-    text('e', mitte(A, C2), -6, -9); text('ε', A, 42, -17);
+    text(L0('a', 'a'), mitte(A, B), 0, 12); text(L0('b', 'b'), mitte(B, C), 13, 6); text(L0('c', 'c'), mitte(C, C2), 13); text(L0('d', 'd'), mitte(A, C), 4, 12);
+    text(L0('e', 'e'), mitte(A, C2), -6, -9); text(L0('ep', 'ε'), A, 42, -17);
   } else if (art === 'rechtwinklig' || art === 'dreieck') {
-    var gw = (geo && geo.w) || {}, lab = (geo && geo.l) || {};
+    var gw = (geo && geo.w) || {}, lab = (geo && geo.l) || {}, nm = (geo && geo.nm) || {}, vt = (geo && geo.vt) || ['A', 'B', 'C'];
     var G = dreieckGeo(art, gw);
     var pt = [G.A, G.B, G.C], minX = Math.min(G.A[0], G.B[0], G.C[0]), maxX = Math.max(G.A[0], G.B[0], G.C[0]), maxY = Math.max(G.A[1], G.B[1], G.C[1]);
     var bw = maxX - minX, bh = maxY, xf = 1, yf = 1;
@@ -385,7 +412,7 @@ function skizze(c, art, n, marke, geo) {
     if (art === 'rechtwinklig') ecke(VC, VA, VB);
     if (D) {
       linie([VC, D], true); ecke(D, VA, VC);
-      x.textAlign = 'right'; text(lab.hc || 'hc', [VC[0], VC[1] + 0.62 * (D[1] - VC[1])], -7, 0); x.textAlign = 'center';
+      x.textAlign = 'right'; text(lab.hc || nm.hc || 'hc', [VC[0], VC[1] + 0.62 * (D[1] - VC[1])], -7, 0); x.textAlign = 'center';
       text(lab.p || 'p', mitte(VA, D), 0, 14); text(lab.q || 'q', mitte(D, VB), 0, 14);
     }
     // Beschriftung ohne Überdeckung: steile Seiten links/rechts ausrichten, flache darüber/darunter
@@ -394,33 +421,35 @@ function skizze(c, art, n, marke, geo) {
       if ((mp[0] - Z[0]) * nx + (mp[1] - Z[1]) * ny < 0) { nx = -nx; ny = -ny; }       // Normale zeigt nach außen
       var seitlich = Math.abs(nx) > 0.35;
       x.textAlign = seitlich ? (nx > 0 ? 'left' : 'right') : 'center';
-      x.fillStyle = '#000'; x.fillText(zeile, mp[0] + nx * (seitlich ? 8 : 0), mp[1] + ny * (seitlich ? 4 : d));
+      x.fillStyle = '#000'; halo(zeile, mp[0] + nx * (seitlich ? 8 : 0), mp[1] + ny * (seitlich ? 4 : d));
       x.textAlign = 'center';
     };
-    seite(lab.a || 'a', VB, VC, 25); seite(lab.b || 'b', VA, VC, 18);
-    var cm = mitte(VA, VB), cs = lab.c || 'c';
+    seite(lab.a || nm.a || 'a', VB, VC, 25); seite(lab.b || nm.b || 'b', VA, VC, 18);
+    var cm = mitte(VA, VB), cs = lab.c || nm.c || 'c';
     if (Math.abs(VA[1] - VB[1]) < 2) text(cs, [cm[0], cm[1] + (D ? 29 : 26)]); else seite(cs, VA, VB, 20);
     var wink = function (q, zeile) {
       x.fillStyle = '#000';
-      if (q[1] < Z[1] - 12) { x.textAlign = 'center'; x.fillText(zeile, q[0] + (q[0] < Z[0] - 5 ? 22 : q[0] > Z[0] + 5 ? -22 : 0), q[1] + 22); }
-      else { x.textAlign = q[0] < Z[0] ? 'left' : 'right'; x.fillText(zeile, q[0] + (q[0] < Z[0] ? 14 : -14), q[1] - 11); }
+      if (q[1] < Z[1] - 12) { x.textAlign = 'center'; halo(zeile, q[0] + (q[0] < Z[0] - 5 ? 22 : q[0] > Z[0] + 5 ? -22 : 0), q[1] + 22); }
+      else { x.textAlign = q[0] < Z[0] ? 'left' : 'right'; halo(zeile, q[0] + (q[0] < Z[0] ? 14 : -14), q[1] - 11); }
       x.textAlign = 'center';
     };
-    wink(VA, lab.al || 'α'); wink(VB, lab.be || 'β');
-    if (art === 'dreieck') wink(VC, lab.ga || 'γ');
-    text('A', aussen(VA, 11)); text('B', aussen(VB, 11)); text('C', aussen(VC, 11));
-    if (geo && geo.hinweis) { x.fillStyle = '#b00020'; x.font = '11px Arial, sans-serif'; x.fillText(geo.hinweis, 150, 200); }
+    wink(VA, lab.al || nm.al || 'α'); wink(VB, lab.be || nm.be || 'β');
+    if (art === 'dreieck') wink(VC, lab.ga || nm.ga || 'γ');
+    text(vt[0], aussen(VA, 11)); text(vt[1], aussen(VB, 11)); text(vt[2], aussen(VC, 11));
+    if (geo && geo.hinweis) { x.fillStyle = '#b00020'; x.font = '11px Arial, sans-serif'; halo(geo.hinweis, 150, 200); }
   } else {
     var oben = 50, unten = 170;
     if (art === 'kugel') {
       x.beginPath(); x.arc(150, 105, 85, 0, 7); x.stroke();
       x.setLineDash([5, 4]); x.beginPath(); x.ellipse(150, 105, 85, 28, 0, 0, 7); x.stroke(); x.setLineDash([]);
-      linie([[150, 105], [235, 105]]); text('r', [192, 95]);
+      linie([[150, 105], [235, 105]]); text(L0('r', 'r'), [192, 95]);
     } else {
-      x.beginPath(); x.ellipse(150, oben, 80, 24, 0, 0, 7); x.stroke();
-      x.beginPath(); x.ellipse(150, unten, 80, 24, 0, 0, Math.PI); x.stroke();
-      linie([[70, oben], [70, unten]]); linie([[230, oben], [230, unten]]); linie([[150, unten], [230, unten]], true);
-      text('h', [242, 110]); text('r', [190, unten - 9]);
+      var rz = verh(gw0.h, gw0.r, 0.3, 3, 1.4), RZ = Math.min(95, 125 / rz), HZ = RZ * rz;
+      var o2 = 172 - HZ, u2 = 172;
+      x.beginPath(); x.ellipse(150, o2, RZ, RZ * 0.3, 0, 0, 7); x.stroke();
+      x.beginPath(); x.ellipse(150, u2, RZ, RZ * 0.3, 0, 0, Math.PI); x.stroke();
+      linie([[150 - RZ, o2], [150 - RZ, u2]]); linie([[150 + RZ, o2], [150 + RZ, u2]]); linie([[150, u2], [150 + RZ, u2]], true);
+      x.textAlign = 'left'; text(L0('h', 'h'), [150 + RZ + 6, (o2 + u2) / 2]); x.textAlign = 'center'; text(L0('r', 'r'), [150 + RZ / 2, u2 - 9]);
     }
   }
 }
@@ -502,6 +531,9 @@ function oeffne(insHeft, holeZeilen) {
   var nWahl = el('select', { id: 'rN', 'aria-label': 'Anzahl der Ecken' });
   [[3, 'dreiseitig'], [4, 'quadratisch'], [5, 'fünfseitig'], [6, 'sechsseitig'], [8, 'achtseitig']].forEach(function (o) { nWahl.appendChild(el('option', { value: o[0] }, o[1])); });
   nWahl.value = '4';
+  var hWahl = el('select', { id: 'rHoehe', 'aria-label': 'Höhe einzeichnen auf Seite' });
+  [[0, 'Höhe auf a (ha)'], [1, 'Höhe auf b (hb)'], [2, 'Höhe auf c (hc)']].forEach(function (o) { hWahl.appendChild(el('option', { value: o[0] }, o[1])); });
+  hWahl.value = '2';
   var einheit = el('select', { id: 'rEinheit', 'aria-label': 'Längeneinheit' });
   EINHEITEN.forEach(function (u) { einheit.appendChild(el('option', { value: u }, u === 'ohne' ? 'ohne Einheit' : u)); });
   var bild = el('canvas', { width: 600, height: 420 });
@@ -540,7 +572,7 @@ function oeffne(insHeft, holeZeilen) {
   var meldung = el('p', { class: 'warnung', role: 'alert' });
   var liste = el('ol');
   var erg = el('p', { class: 'erg' });
-  [titel, art, document.createTextNode(' '), nWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, knoepfe, meldung, graph, liste, erg].forEach(function (e) { kasten.appendChild(e); });
+  [titel, art, document.createTextNode(' '), nWahl, hWahl, document.createTextNode(' '), einheit, bild, hinweis, termBox, felder, zielZeile, knoepfe, meldung, graph, liste, erg].forEach(function (e) { kasten.appendChild(e); });
   document.body.appendChild(kasten);
 
   var k, stufe = 0, blattNr = -1, schilder = [];   // je Schritt zwei Stufen: erst der Tipp, dann die Rechnung
@@ -553,6 +585,7 @@ function oeffne(insHeft, holeZeilen) {
   function neuerKoerper() {
     var rw = rechnen();
     nWahl.style.display = !rw && KOERPER[art.value].mitN ? '' : 'none';
+    hWahl.style.display = !rw && KOERPER[art.value].mitH ? '' : 'none';
     einheit.style.display = bild.style.display = felder.style.display = zielZeile.style.display = rw ? 'none' : '';
     termBox.style.display = rw ? '' : 'none';
     hinweis.textContent = rw ? 'Schreib die Aufgabe hier hin oder hol sie vom Blatt (getippter Text, Handschrift kann ich nicht lesen). Geht: Brüche, Wurzeln, Gleichungen, Gleichungssysteme (mit ; trennen) und Funktionen wie f(x)=x²−4x+3.'
@@ -562,7 +595,7 @@ function oeffne(insHeft, holeZeilen) {
     schilder = [];
     if (!rw) {
       var def = KOERPER[art.value];
-      k = def.baue(Number(nWahl.value));
+      k = def.baue(def.mitH ? Number(hWahl.value) : Number(nWahl.value));
       ziel.appendChild(el('option', { value: '' }, 'alles, was geht'));
       Object.keys(k.info).forEach(function (id) {
         if (k.fest && id in k.fest) return;
@@ -598,13 +631,25 @@ function oeffne(insHeft, holeZeilen) {
   }
   // Maße für die Skizze: alles, was sich aus den Eingaben ergibt
   function geoDaten(offen) {
-    if (art.value !== 'rechtwinklig' && art.value !== 'dreieck') return null;
+    if (['rechtwinklig', 'dreieck', 'pyramide', 'kegel', 'zylinder', 'quader', 'kugel'].indexOf(art.value) < 0) return null;
     var e = eingaben();
     if (e.falsch) return null;
     var l = loese(k, e.werte), w = l.widerspruch ? e.werte : l.werte, lab = {};
     Object.keys(e.werte).forEach(function (id) { lab[id] = k.z(id) + ' = ' + mitEinheit(id, e.werte[id]); });
     (offen || []).forEach(function (s) { lab[s.regel.out] = k.z(s.regel.out) + ' = ' + mitEinheit(s.regel.out, s.wert); });
-    return { w: w, l: lab, hinweis: l.widerspruch ? 'Die Angaben passen nicht zusammen' : '' };
+    var geo = { w: w, l: lab, hinweis: l.widerspruch ? 'Die Angaben passen nicht zusammen' : '' };
+    if (art.value === 'dreieck' && k.basis !== undefined) {
+      // Die Skizze zeichnet die Grundseite immer unten; hier wird auf die gewählte Seite umgerechnet
+      var S3 = ['a', 'b', 'c'], W3 = ['al', 'be', 'ga'], b0 = k.basis, li = (b0 + 1) % 3, re = (b0 + 2) % 3;
+      var kan = { a: S3[li], b: S3[re], c: S3[b0], al: W3[li], be: W3[re], ga: W3[b0], hc: 'h', p: 'p', q: 'q' };
+      geo = { w: {}, l: {}, nm: {}, vt: ['ABC'[li], 'ABC'[re], 'ABC'[b0]], hinweis: geo.hinweis };
+      Object.keys(kan).forEach(function (kk) {
+        if (w[kan[kk]] !== undefined) geo.w[kk] = w[kan[kk]];
+        if (lab[kan[kk]]) geo.l[kk] = lab[kan[kk]];
+        geo.nm[kk] = k.z(kan[kk]);
+      });
+    }
+    return geo;
   }
   function eingaben() {
     var g = {}, falsch = null;
@@ -732,6 +777,7 @@ function oeffne(insHeft, holeZeilen) {
   zu.onclick = function () { kasten.close(); };
   art.onchange = neuerKoerper;
   nWahl.onchange = neuerKoerper;
+  hWahl.onchange = function () { var alt = {}; felder.querySelectorAll('input').forEach(function (f) { alt[f.dataset.id] = f.value; }); neuerKoerper(); felder.querySelectorAll('input').forEach(function (f) { if (alt[f.dataset.id]) { f.value = alt[f.dataset.id]; f.classList.add('da'); } }); zurueck(); };
   einheit.onchange = function () { schilder.forEach(function (f) { f(); }); zurueck(); };
   ziel.onchange = zurueck;
   neuerKoerper();
