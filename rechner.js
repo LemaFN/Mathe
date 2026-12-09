@@ -181,6 +181,21 @@ var KOERPER = {
       'O = 2 · (ab + ac + bc)', function (v) { return '2 · (' + zahl(v.a) + '·' + zahl(v.b) + ' + ' + zahl(v.a) + '·' + zahl(v.c) + ' + ' + zahl(v.b) + '·' + zahl(v.c) + ')'; }, 1);
     return k;
   } },
+  prisma: { name: 'Gerades Prisma (Dreieck als Grundfläche)', baue: function () {
+    var k = KOERPER.dreieck.baue(2), i = k.info;
+    i.H = { zeichen: 'H', name: 'Höhe des Prismas', einheit: L };
+    i.u = { zeichen: 'u', name: 'Umfang der Grundfläche', einheit: L };
+    i.G = { zeichen: 'G', name: 'Grundfläche (Dreieck)', einheit: F };
+    i.M = { zeichen: 'M', name: 'Mantelfläche', einheit: F };
+    i.O = { zeichen: 'O', name: 'Oberfläche', einheit: F };
+    i.V = { zeichen: 'V', name: 'Volumen', einheit: V };
+    k.produkt('G', 1, '', ['A'], 'Die Grundfläche ist das Dreieck.');
+    k.summe('u', ['a', 'b', 'c'], 'Umfang des Dreiecks.');
+    k.produkt('M', 1, '', ['u', 'H'], 'Abgerollt ist der Mantel ein Rechteck.');
+    k.regel('O', ['G', 'M'], function (v) { return 2 * v.G + v.M; }, 'Zwei Dreiecke und der Mantel.', 'O = 2 · G + M', function (v) { return '2 · ' + zahl(v.G) + ' + ' + zahl(v.M); }, 1);
+    k.produkt('V', 1, '', ['G', 'H'], 'Volumen ist Grundfläche mal Höhe.');
+    return k;
+  } },
   rechtwinklig: { name: 'Rechtwinkliges Dreieck (γ = 90°)', baue: function () {
     var k = baue([['a', 'a', 'Kathete a', L], ['b', 'b', 'Kathete b', L], ['c', 'c', 'Hypotenuse', L], ['al', 'α', 'Winkel gegenüber a', W],
       ['be', 'β', 'Winkel gegenüber b', W], ['h', 'h', 'Höhe auf c', L], ['A', 'A', 'Flächeninhalt', F]]);
@@ -387,6 +402,13 @@ function skizze(c, art, n, marke, geo) {
     linie([A, D, C], true); linie([D, D2], true); linie([A, C], true); linie([A, C2], true);
     text(L0('a', 'a'), mitte(A, B), 0, 12); text(L0('b', 'b'), mitte(B, C), 13, 6); text(L0('c', 'c'), mitte(C, C2), 13); text(L0('d', 'd'), mitte(A, C), 4, 12);
     text(L0('e', 'e'), mitte(A, C2), -6, -9); text(L0('ep', 'ε'), A, 42, -17);
+  } else if (art === 'prisma') {
+    var Ap = [40, 178], Bp = [190, 178], Cp = [115, 72], dp = [70, -46];
+    var Ep = [Ap[0] + dp[0], Ap[1] + dp[1]], Fp = [Bp[0] + dp[0], Bp[1] + dp[1]], Gp = [Cp[0] + dp[0], Cp[1] + dp[1]], Hp = [Cp[0], Ap[1]];
+    linie([Ap, Bp, Cp, Ap]); linie([Bp, Fp, Gp, Cp]); linie([Ap, Ep, Fp], true); linie([Ep, Gp], true); linie([Cp, Hp], true);
+    text(L0('c', 'c'), mitte(Ap, Bp), 0, 14); text(L0('a', 'a'), mitte(Bp, Cp), -4, 0); text(L0('b', 'b'), mitte(Cp, Ap), -6, -2);
+    x.textAlign = 'left'; text(L0('H', 'H'), mitte(Bp, Fp), 8, 8); text(L0('h', 'hc'), mitte(Cp, Hp), 5, 0); x.textAlign = 'center';
+    text('A', Ap, -10, 10); text('B', Bp, 10, 10); text('C', Cp, 0, -10);
   } else if (art === 'rechtwinklig' || art === 'dreieck') {
     var gw = (geo && geo.w) || {}, lab = (geo && geo.l) || {}, nm = (geo && geo.nm) || {}, vt = (geo && geo.vt) || ['A', 'B', 'C'];
     var G = dreieckGeo(art, gw);
@@ -510,7 +532,7 @@ function zeichneGraph(c, g) {
 var ZUORDNUNG = {
   pyramide: { art: 'pyramide', n: 4 }, pyramide3: { art: 'pyramide', n: 3 }, pyramide5: { art: 'pyramide', n: 5 }, pyramide6: { art: 'pyramide', n: 6 }, pyramide7: { art: 'pyramide', n: 7 },
   pyramide8: { art: 'pyramide', n: 8 }, pyramide9: { art: 'pyramide', n: 9 }, pyramide10: { art: 'pyramide', n: 10 }, pyramide11: { art: 'pyramide', n: 11 }, pyramide12: { art: 'pyramide', n: 12 }, wuerfel: { art: 'quader', gleich: ['a', 'b', 'c'] }, quader: { art: 'quader' },
-  zylinder: { art: 'zylinder' }, kegel: { art: 'kegel' }, kugel: { art: 'kugel' }, dreieck: { art: 'dreieck' }, rechtwinklig: { art: 'rechtwinklig' }
+  zylinder: { art: 'zylinder' }, kegel: { art: 'kegel' }, kugel: { art: 'kugel' }, dreieck: { art: 'dreieck' }, prisma: { art: 'prisma' }, rechtwinklig: { art: 'rechtwinklig' }
 };
 var EINHEITEN = ['cm', 'mm', 'dm', 'm', 'km', 'ohne'];
 function oeffne(insHeft, holeZeilen) {
@@ -637,7 +659,7 @@ function oeffne(insHeft, holeZeilen) {
   }
   // Maße für die Skizze: alles, was sich aus den Eingaben ergibt
   function geoDaten(offen) {
-    if (['rechtwinklig', 'dreieck', 'pyramide', 'kegel', 'zylinder', 'quader', 'kugel'].indexOf(art.value) < 0) return null;
+    if (['rechtwinklig', 'dreieck', 'pyramide', 'kegel', 'zylinder', 'quader', 'kugel', 'prisma'].indexOf(art.value) < 0) return null;
     var e = eingaben();
     if (e.falsch) return null;
     var l = loese(k, e.werte), w = l.widerspruch ? e.werte : l.werte, lab = {};

@@ -765,7 +765,7 @@ function masseSpeichern() {
 function masseMeldung(t) { $('masseMeldung').textContent = t || ''; }
 function masseOeffnen(pt) {
   var s = formAn(pt);
-  if (!s) { $('hinweis').textContent = 'Hier ist keine passende Zeichnung. Tippe direkt auf einen Körper oder ein Dreieck (Prisma geht noch nicht).'; return; }
+  if (!s) { $('hinweis').textContent = 'Hier ist keine passende Zeichnung. Tippe direkt auf einen Körper oder ein Dreieck.'; return; }
   masseAus();
   $('hinweis').textContent = 'Auf dem Blatt ziehen';
   masseEnde();
@@ -827,8 +827,9 @@ $('masseRechnen').onclick = function () {
   });
   // Flächen und Volumen haben keine feste Stelle: Zeilen unter der Zeichnung
   var notizen = {};
-  ['A', 'G', 'M', 'O', 'V'].forEach(function (id) {
+  ['A', 'G', 'M', 'O', 'V', 'u'].forEach(function (id) {
     if (r.werte[id] === undefined || id in gegeben) return;
+    if (id === 'A' && masseForm.form === 'prisma') return;
     var e = r.einheit(id).replace('cm', einheit);
     notizen[id] = r.zeichen(id) + ' = ' + zahlText(r.werte[id]) + ' ' + e;
   });

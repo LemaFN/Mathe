@@ -222,6 +222,20 @@ var ANKER = {
     var k = kasten(g), r = Math.min(k.w, k.h) / 2, x = k.x + r, y = k.y + r;
     return { r: function (c, t) { etikett(c, t, x + r / 2, y - 10); } };
   },
+  prisma: function (g) {
+    var k = kasten(g), d = Math.min(k.w, k.h) * 0.3, w = k.w - d;
+    var A = [k.x, k.y + k.h], Bv = [k.x + w, k.y + k.h], C = [k.x + w / 2, k.y + d], Fv = plus(Bv, d, -d), H = [C[0], A[1]];
+    return {
+      c: function (c, t) { var m = mitte(A, Bv); etikett(c, t, m[0], m[1] + 14); },
+      a: function (c, t) { var m = mitte(Bv, C); etikett(c, t, m[0] + 8, m[1] - 4, 'left'); },
+      b: function (c, t) { var m = mitte(C, A); etikett(c, t, m[0] - 8, m[1] - 4, 'right'); },
+      H: function (c, t) { var m = mitte(Bv, Fv); etikett(c, t, m[0] + 8, m[1] + 8, 'left'); },
+      h: function (c, t) { linie(c, [C, H], false, true); var m = mitte(C, H); etikett(c, t, m[0] - 6, m[1] + 14, 'right'); },
+      al: function (c, t) { bogen(c, A, Bv, C, 20, t); },
+      be: function (c, t) { bogen(c, Bv, C, A, 20, t); },
+      ga: function (c, t) { bogen(c, C, A, Bv, 20, t); }
+    };
+  },
   dreieck: function (g) {
     var p = [[g[0], g[1]], [g[2], g[3]], [g[4], g[5]]], m = [(g[0] + g[2] + g[4]) / 3, (g[1] + g[3] + g[5]) / 3];
     return {
@@ -281,7 +295,8 @@ var NAMEN = {
   kegel: [['h', 'h'], ['r', 'r'], ['s', 's'], ['al', 'α'], ['phi', 'φ'], ['om', 'ω']],
   kugel: [['r', 'r']],
   dreieck: [['a', 'a'], ['b', 'b'], ['c', 'c'], ['al', 'α'], ['be', 'β'], ['ga', 'γ']],
-  rechtwinklig: [['a', 'a'], ['b', 'b'], ['c', 'c'], ['al', 'α'], ['be', 'β']]
+  rechtwinklig: [['a', 'a'], ['b', 'b'], ['c', 'c'], ['al', 'α'], ['be', 'β']],
+  prisma: [['a', 'a'], ['b', 'b'], ['c', 'c'], ['h', 'hc'], ['H', 'H'], ['al', 'α'], ['be', 'β'], ['ga', 'γ']]
 };
 NAMEN.wuerfel = NAMEN.quader;
 [3, 5, 6, 7, 8, 9, 10, 11, 12].forEach(function (n) {
