@@ -27,6 +27,12 @@
     document.body.appendChild(knopf);
     anwenden();
   }
+  // App-Funktionen (installierbar, offline) hängen sich hier mit ein
+  (function () {
+    var me = document.currentScript, pw = document.createElement('script');
+    pw.src = me && me.src ? me.src.replace(/thema\.js(\?.*)?$/, 'pwa.js') : 'pwa.js';
+    (document.head || h).appendChild(pw);
+  })();
   if (document.body) baue(); else document.addEventListener('DOMContentLoaded', baue);
   if (mq && mq.addEventListener) mq.addEventListener('change', anwenden);
   window.addEventListener('storage', function (e) { if (e.key === KEY) anwenden(); });

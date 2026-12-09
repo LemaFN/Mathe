@@ -1,0 +1,21 @@
+{
+  "name": "Mathe – Aufgaben, Rechner und Heft",
+  "short_name": "Mathe",
+  "description": "Mathe-Aufgaben mit Lösungen, Rechner und kariertem Heft",
+  "lang": "de",
+  "start_url": "./gliederung.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#1b4fa8",
+  "icons": [
+    { "src": "app-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Heft", "short_name": "Heft", "url": "./blatt.html", "icons": [{ "src": "app-icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Aufgaben (Gliederung)", "short_name": "Aufgaben", "url": "./gliederung.html", "icons": [{ "src": "app-icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}
