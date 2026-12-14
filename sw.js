@@ -3,9 +3,10 @@
  * Seiten und Bilder, die du einmal geöffnet hast, bleiben so auch ohne Internet erreichbar.
  * Das Heft selbst liegt ohnehin auf dem Gerät und wird später mit dem Konto abgeglichen. */
 'use strict';
-var VERSION = 'mathe-app-v1';
+var VERSION = 'mathe-app-v2';
 var KERN = ['gliederung.html', 'index.html', 'blatt.html', 'datenschutz-heft.html', 'thema.js', 'pwa.js', 'mobile.js', 'mobile.css',
   'suche.js', 'algebra.js', 'rechner.js', 'formen.js', 'heft-sync.js', 'manifest.webmanifest',
+  'aufgabe-neu.html', 'aufgabe-eigene.html', 'eigene-aufgaben.js', 'eigene.css',
   'app-icons/icon-192.png', 'app-icons/icon-512.png', 'app-icons/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {

@@ -39,6 +39,20 @@
       '#gSucheTreffer a b{color:#008080}#gSucheTreffer p{margin:6px 2px;font-size:13px;color:#555}';
     document.head.appendChild(st);
     tabelle.parentNode.insertBefore(box, tabelle);
+    // Selbst hinzugefügte Aufgaben (eigene-aufgaben.js) kommen mit in die Suche
+    function eigene() {
+      if (!window.EigeneAufgaben) return;
+      EigeneAufgaben.alle().then(function (l) {
+        eintraege = eintraege.filter(function (e) { return !e.eigen; });
+        l.forEach(function (r) {
+          var nr = EigeneAufgaben.nummer(r);
+          eintraege.push({ eigen: true, href: 'aufgabe-eigene.html?id=' + encodeURIComponent(r.id), nr: nr, jahr: String(r.jahr), thema: r.thema || 'Eigene Aufgabe',
+            suche: ((r.thema || '') + ' ' + r.jahr + ' ' + nr + ' ' + nr.replace(/[\/-]/g, ' ') + ' eigene ' + String(r.text).slice(0, 300)).toLowerCase() });
+        });
+      });
+    }
+    eigene();
+    window.addEventListener('eigene-aufgaben', eigene);
     var feld = box.querySelector('input'), liste = box.querySelector('#gSucheTreffer');
     feld.addEventListener('input', function () {
       var worte = feld.value.toLowerCase().replace(/[\/-]/g, ' ').split(/\s+/).filter(Boolean);

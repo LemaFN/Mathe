@@ -806,6 +806,15 @@ function oeffne(insHeft, holeZeilen) {
   // Vom Heft aus: den Rechner für eine gezeichnete Form öffnen, mit den schon eingetragenen Maßen
   kasten.vorbelegen = function (o) {
     gleichIds = null;
+    heft.style.display = blattKnopf.style.display = kasten.insHeft ? '' : 'none';
+    if (o && o.term !== undefined) {           // Aufgabe von einer Seite ohne Heft: Rechnung eintragen und lösen
+      art.value = 'rechnen';
+      neuerKoerper();
+      term.value = o.term;
+      zurueck();
+      if (o.sofort && o.term.trim()) alles.onclick();
+      return;
+    }
     if (!o) return;
     var z = ZUORDNUNG[o.form];
     if (!z) return;
@@ -830,6 +839,7 @@ function oeffne(insHeft, holeZeilen) {
   einheit.onchange = function () { schilder.forEach(function (f) { f(); }); zurueck(); };
   ziel.onchange = zurueck;
   neuerKoerper();
+  kasten.vorbelegen(null);
   kasten.show();
 }
 
@@ -865,5 +875,7 @@ function fuerForm(form, gegeben) {
   Object.keys(l.werte).forEach(function (id) { if (!(id in fest)) werte[id] = l.werte[id]; });
   return { werte: werte, widerspruch: l.widerspruch, text: text, einheit: function (id) { return k.info[id].einheit; }, zeichen: function (id) { return k.z(id); } };
 }
-window.Rechner = { oeffne: oeffne, zeigeFuer: zeigeFuer, fuerForm: fuerForm, beschriftbar: function (f) { return !!ZUORDNUNG[f]; }, koerper: KOERPER, loese: loese, wegZu: wegZu };
+// Rechner ohne Heft öffnen und eine Rechnung gleich lösen
+function mitTerm(text) { oeffne(null, null); kasten.vorbelegen({ term: text, sofort: true }); }
+window.Rechner = { mitTerm: mitTerm, oeffne: oeffne, zeigeFuer: zeigeFuer, fuerForm: fuerForm, beschriftbar: function (f) { return !!ZUORDNUNG[f]; }, koerper: KOERPER, loese: loese, wegZu: wegZu };
 })();

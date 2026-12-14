@@ -1,0 +1,35 @@
+/* Gemeinsame Gestaltung für aufgabe-neu.html und aufgabe-eigene.html */
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f6;color:#111;font:16px/1.5 Verdana,Arial,sans-serif}
+.seite{max-width:820px;margin:0 auto;padding:12px 16px 80px}
+.kopf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.kopf a.zurueck{color:#00c;text-decoration:none;font-size:14px}
+h1{font-size:21px;margin:6px 0;color:#006666}
+h2{font-size:17px;margin:0 0 8px;color:#006666}
+.karte{background:#fff;border:1px solid #c8d6d6;border-radius:12px;padding:14px;margin:12px 0}
+.zeile{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:#335}
+input,select,textarea{font:16px Verdana,Arial,sans-serif;width:100%;padding:8px 10px;border:1px solid #8aa;border-radius:8px;background:#fff;color:#111}
+textarea{min-height:110px;resize:vertical}
+.knoepfe{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+button,.knopf{font:15px Verdana,Arial,sans-serif;padding:8px 12px;border:1px solid #008080;border-radius:8px;background:#fff;color:#006666;cursor:pointer;text-decoration:none;display:inline-block}
+button.haupt,.knopf.haupt{background:#008080;color:#fff}
+button.klein{padding:5px 9px;font-size:14px;min-width:34px}
+button.gefahr{border-color:#b00020;color:#b00020}
+.sym{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.hinweis{font-size:13px;color:#555;margin:4px 0}
+.meldung{min-height:1.4em;font-size:14px;margin:6px 0}
+.meldung.fehler{color:#b00020}.meldung.ok{color:#0a5a2a}
+.konto{font-size:13px;color:#335;margin:0 0 6px}
+.minis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.minis figure{margin:0;position:relative}.minis img{height:84px;border:1px solid #8aa;border-radius:6px;display:block}
+.minis button{position:absolute;top:-6px;right:-6px;border-radius:50%;width:24px;height:24px;padding:0;font-size:13px;line-height:1}
+.aufgabe{font-size:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.aufgabe img{display:block;max-width:100%;margin:10px 0;border:1px solid #ccd;border-radius:6px}
+.bruch{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.2;margin:0 2px}
+.bruch>span:first-child{border-bottom:1px solid currentColor;padding:0 3px}.bruch>span:last-child{padding:0 3px}
+.loesung{border-left:4px solid #e08;padding-left:12px;background:#fff7fb}
+.liste a.e{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;margin:4px 0;border:1px solid #c8d6d6;border-radius:8px;color:#111;text-decoration:none;font-size:14px}
+.liste .reihe{display:flex;gap:6px;align-items:stretch;margin:4px 0}.liste .reihe a.e{flex:1;margin:0}
+.kennzeile{font-size:14px;color:#335;margin:0 0 10px}
+@media print{.kopf,.knoepfe,.keindruck{display:none!important}body{background:#fff}.karte{border:0}}

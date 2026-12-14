@@ -253,7 +253,14 @@ function gleicheAb(app) {
   return navigator.locks ? navigator.locks.request('heft-abgleich', lauf) : lauf();
 }
 
+// Für andere Seiten (z. B. eigene Prüfungsaufgaben): Anfrage an die Datenbank mit dem Zugang des angemeldeten Kontos
+function rest(frage, opt) {
+  opt = Object.assign({}, opt || {});
+  return token().then(function (t) { opt.token = t; return ruf(frage, opt); });
+}
+
 window.HeftSync = {
+  rest: rest,
   konto: konto,
   schluessel: konto ? 'heft:' + konto.id : 'heft',
   anmelden: anmelden,

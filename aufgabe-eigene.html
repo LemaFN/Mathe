@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#008080">
+<title>Eigene Aufgabe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app-icons/apple-touch-icon.png">
+<link rel="stylesheet" href="eigene.css">
+</head>
+<body>
+<div class="seite">
+  <div class="kopf"><a class="zurueck" href="gliederung.html">← Gliederung</a><a class="zurueck" href="aufgabe-neu.html">➕ Aufgabe hinzufügen</a></div>
+  <h1 id="titel">Aufgabe</h1>
+  <p class="kennzeile" id="kenn"></p>
+  <div class="karte"><div class="aufgabe" id="aufgabe"></div><div class="aufgabe" id="aufgabeBilder"></div></div>
+  <div class="knoepfe keindruck" id="knoepfe" hidden>
+    <button type="button" class="haupt" id="loesKnopf">💡 Lösung zeigen</button>
+    <button type="button" id="rKnopf">🧮 Rechner</button>
+    <a class="knopf" id="blatt" href="#">📝 Blatt erstellen</a>
+    <a class="knopf" id="bearbeiten" href="#">✏️ Bearbeiten</a>
+  </div>
+  <div class="karte loesung" id="loesBox" hidden><h2>Lösung</h2><div class="aufgabe" id="loesung"></div><div class="aufgabe" id="loesBilder"></div></div>
+  <p class="meldung fehler" id="fehler" role="status"></p>
+</div>
+<script src="thema.js"></script>
+<script src="algebra.js"></script>
+<script src="rechner.js"></script>
+<script src="heft-sync.js"></script>
+<script src="eigene-aufgaben.js"></script>
+<script>
+(function () {
+'use strict';
+var E = window.EigeneAufgaben, $ = function (id) { return document.getElementById(id); };
+var id = new URLSearchParams(location.search).get('id') || '';
+var versuch = 0;
+function bilder(ziel, liste) { ziel.textContent = ''; (liste || []).forEach(function (b) { var i = new Image(); i.src = b; i.alt = 'Bild zur Aufgabe'; ziel.appendChild(i); }); }
+function zeige() {
+  return E.hole(id).then(function (r) {
+    if (!r) {
+      if (versuch++ === 0) return E.gleicheAb().catch(function () {}).then(zeige);   // vielleicht liegt sie erst auf dem Konto
+      $('fehler').textContent = 'Diese Aufgabe gibt es auf diesem Gerät nicht. Sie wurde vielleicht gelöscht oder noch nicht abgeglichen.';
+      return;
+    }
+    $('fehler').textContent = '';
+    document.title = E.titel(r);
+    $('titel').textContent = 'Aufgabe ' + E.nummer(r) + ' (' + r.jahr + ')';
+    $('kenn').textContent = [r.punkte ? r.punkte + ' P' : '', r.thema].filter(Boolean).join(' · ');
+    E.formatiere($('aufgabe'), r.text); bilder($('aufgabeBilder'), r.bilder);
+    var hatLoes = !!(r.loesung.trim() || (r.loesBilder || []).length);
+    E.formatiere($('loesung'), r.loesung); bilder($('loesBilder'), r.loesBilder);
+    $('loesKnopf').style.display = hatLoes ? '' : 'none';
+    $('loesBox').hidden = true; $('loesKnopf').textContent = '💡 Lösung zeigen';
+    $('loesKnopf').onclick = function () {
+      $('loesBox').hidden = !$('loesBox').hidden;
+      $('loesKnopf').textContent = $('loesBox').hidden ? '💡 Lösung zeigen' : '💡 Lösung verstecken';
+    };
+    $('rKnopf').onclick = function () { if (r.term) Rechner.mitTerm(r.term); else Rechner.oeffne(null, null); };
+    $('blatt').href = 'blatt.html?a=' + encodeURIComponent(r.id);
+    $('bearbeiten').href = 'aufgabe-neu.html?id=' + encodeURIComponent(r.id);
+    $('knoepfe').hidden = false;
+  });
+}
+window.addEventListener('eigene-aufgaben', zeige);
+if (!id) $('fehler').textContent = 'Es fehlt die Angabe, welche Aufgabe gezeigt werden soll.'; else zeige();
+})();
+</script>
+</body>
+</html>

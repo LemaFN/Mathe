@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#008080">
+<title>Prüfungsaufgabe hinzufügen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app-icons/apple-touch-icon.png">
+<link rel="stylesheet" href="eigene.css">
+</head>
+<body>
+<div class="seite">
+  <div class="kopf"><a class="zurueck" href="gliederung.html">← Gliederung</a><span class="konto" id="konto"></span></div>
+  <h1 id="titel">Prüfungsaufgabe hinzufügen</h1>
+  <p class="hinweis">Zum Beispiel ein neues Prüfungsjahr. Die Aufgabe erscheint danach in der Gliederung (Kasten „Eigene Aufgaben“) und in der Suche, mit Knöpfen für Blatt und Rechner.</p>
+
+  <form class="karte" id="form" autocomplete="off">
+    <div class="zeile">
+      <label>Jahr<input id="jahr" type="number" inputmode="numeric" min="1900" max="2999" placeholder="2025" required></label>
+      <label>Teil<select id="teil"></select></label>
+      <label>Nummer<input id="nr" placeholder="5 oder 1a" required></label>
+      <label>Punkte<input id="punkte" inputmode="decimal" placeholder="3"></label>
+    </div>
+    <p class="hinweis" id="doppelt" style="color:#a60;display:none"></p>
+    <label style="margin-top:10px">Thema<select id="thema"></select></label>
+    <label id="themaNeuBox" style="margin-top:6px;display:none">Eigenes Thema<input id="themaNeu" placeholder="Name des Themas"></label>
+
+    <h2 style="margin-top:16px">Aufgabe</h2>
+    <div class="sym" id="sym"></div>
+    <textarea id="text" placeholder="Aufgabentext. Schreibweise: x^2 für x², {3}/{4} für einen Bruch, sqrt(2) für √2, <= für ≤" aria-label="Aufgabentext"></textarea>
+    <div class="knoepfe"><label class="knopf" style="flex-direction:row;gap:6px">📷 Bild zur Aufgabe<input id="bildAuf" type="file" accept="image/*" multiple hidden></label></div>
+    <div class="minis" id="minisAuf"></div>
+
+    <h2 style="margin-top:16px">Lösung (kann leer bleiben)</h2>
+    <textarea id="loesung" placeholder="Lösungsweg und Ergebnis. Wird erst nach Klick auf „Lösung zeigen“ sichtbar." aria-label="Lösung"></textarea>
+    <div class="knoepfe"><label class="knopf" style="flex-direction:row;gap:6px">📷 Bild zur Lösung<input id="bildLoes" type="file" accept="image/*" multiple hidden></label></div>
+    <div class="minis" id="minisLoes"></div>
+
+    <h2 style="margin-top:16px">Rechner (kann leer bleiben)</h2>
+    <label>Rechenaufgabe zum Lösen mit dem Rechner<input id="term" placeholder="z. B.  x^2 - 5x + 6 = 0   oder   3/4 + 2/3"></label>
+    <div class="knoepfe"><button type="button" id="weg">🧮 Rechenweg automatisch in die Lösung schreiben</button></div>
+    <p class="hinweis">Geht bei Brüchen, Wurzeln, Gleichungen, Gleichungssystemen (mit ; trennen) und Funktionen. Für Körper gibt es im Rechner die Maßfelder.</p>
+
+    <div class="karte keindruck" style="background:#f7fbfb"><h2>So sieht die Aufgabe aus</h2>
+      <div class="aufgabe" id="vorschau"></div><div class="aufgabe" id="vorschauBilder"></div>
+    </div>
+
+    <div class="knoepfe">
+      <button type="submit" class="haupt" id="speichern">💾 Speichern</button>
+      <button type="button" id="neu">Neu anfangen</button>
+    </div>
+    <div class="meldung" id="meldung" role="status"></div>
+  </form>
+
+  <div class="karte liste">
+    <h2>Meine hinzugefügten Aufgaben</h2>
+    <div id="liste"></div>
+    <div class="knoepfe">
+      <button type="button" id="sicher">⬇ Sicherung speichern</button>
+      <label class="knopf" style="flex-direction:row;gap:6px">⬆ Sicherung einlesen<input id="sicherDatei" type="file" accept="application/json,.json" hidden></label>
+    </div>
+    <p class="hinweis">Die Sicherung ist eine Datei mit allen Aufgaben. Praktisch zum Umziehen oder als Reserve.</p>
+  </div>
+</div>
+
+<script src="thema.js"></script>
+<script src="algebra.js"></script>
+<script src="heft-sync.js"></script>
+<script src="eigene-aufgaben.js"></script>
+<script>
+(function () {
+'use strict';
+var E = window.EigeneAufgaben, Sync = window.HeftSync;
+var $ = function (id) { return document.getElementById(id); };
+var bilder = [], loesBilder = [], altId = null;
+var letzter = $('text');
+
+// Auswahlfelder
+Object.keys(E.TEILE).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = E.TEILE[k].name; $('teil').appendChild(o); });
+[['', '(kein Thema)']].concat(E.THEMEN.map(function (t) { return [t, t]; })).concat([['__neu', 'Anderes Thema …']]).forEach(function (p) {
+  var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; $('thema').appendChild(o);
+});
+$('thema').onchange = function () { $('themaNeuBox').style.display = $('thema').value === '__neu' ? '' : 'none'; };
+function themaWert() { return $('thema').value === '__neu' ? $('themaNeu').value.trim() : $('thema').value; }
+function setzeThema(t) {
+  if (!t || E.THEMEN.indexOf(t) >= 0) { $('thema').value = t || ''; $('themaNeu').value = ''; }
+  else { $('thema').value = '__neu'; $('themaNeu').value = t; }
+  $('thema').onchange();
+}
+
+// Zeichenleiste
+[['x²', '^2'], ['x³', '^3'], ['xⁿ', '^'], ['xₙ', '_'], ['Bruch', '{}/{}', 1], ['√', '√('], ['π', 'π'], ['·', '·'], ['±', '±'], ['≤', '≤'], ['≥', '≥'], ['≠', '≠'], ['°', '°'], ['→', '→'], ['α', 'α'], ['β', 'β'], ['γ', 'γ']].forEach(function (s) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'klein'; b.textContent = s[0]; b.title = 'Einfügen: ' + s[1];
+  b.onmousedown = function (e) { e.preventDefault(); };
+  b.onclick = function () {
+    var f = letzter, a = f.selectionStart, z = f.selectionEnd;
+    f.setRangeText(s[1], a, z, 'end');
+    if (s[2] !== undefined) f.selectionStart = f.selectionEnd = a + s[2];
+    f.focus(); zeigeVorschau();
+  };
+  $('sym').appendChild(b);
+});
+['text', 'loesung', 'term'].forEach(function (id) { $(id).addEventListener('focus', function () { letzter = $(id); }); });
+
+function meldung(t, art) { $('meldung').textContent = t || ''; $('meldung').className = 'meldung' + (art ? ' ' + art : ''); }
+function zeigeVorschau() {
+  E.formatiere($('vorschau'), $('text').value || '…');
+  $('vorschauBilder').textContent = '';
+  bilder.forEach(function (b) { var i = new Image(); i.src = b; $('vorschauBilder').appendChild(i); });
+}
+$('text').addEventListener('input', zeigeVorschau);
+
+// Bilder
+function minis(ziel, liste) {
+  ziel.textContent = '';
+  liste.forEach(function (b, i) {
+    var f = document.createElement('figure'), img = new Image(), x = document.createElement('button');
+    img.src = b; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Bild entfernen');
+    x.onclick = function () { liste.splice(i, 1); minis(ziel, liste); zeigeVorschau(); };
+    f.appendChild(img); f.appendChild(x); ziel.appendChild(f);
+  });
+}
+function bildWahl(eingabe, liste, ziel) {
+  eingabe.onchange = function () {
+    var dateien = Array.prototype.slice.call(eingabe.files);
+    eingabe.value = '';
+    dateien.reduce(function (k, d) {
+      return k.then(function () { return E.bildKlein(d).then(function (u) { liste.push(u); }); });
+    }, Promise.resolve()).then(function () { minis(ziel, liste); zeigeVorschau(); meldung(''); },
+      function (f) { meldung(f.message, 'fehler'); });
+  };
+}
+bildWahl($('bildAuf'), bilder, $('minisAuf'));
+bildWahl($('bildLoes'), loesBilder, $('minisLoes'));
+
+// Rechenweg aus dem Rechner
+$('weg').onclick = function () {
+  var t = $('term').value.trim();
+  if (!t) { meldung('Trag oben bei „Rechenaufgabe“ erst die Rechnung ein.', 'fehler'); return; }
+  var r = window.Algebra && Algebra.berechne(t);
+  if (!r || r.fehler) { meldung((r && r.fehler) || 'Der Rechner ist nicht geladen.', 'fehler'); return; }
+  var z = [];
+  (r.schritte || []).forEach(function (s, i) {
+    z.push((i + 1) + '. ' + s.idee);
+    (s.zeilen || []).forEach(function (l) { z.push('    ' + l); });
+  });
+  if (r.ergebnis) z.push('Ergebnis: ' + r.ergebnis);
+  $('loesung').value = ($('loesung').value.trim() ? $('loesung').value.replace(/\s+$/, '') + '\n\n' : '') + z.join('\n');
+  meldung('Rechenweg steht in der Lösung. Du kannst ihn noch ändern.', 'ok');
+};
+
+// Gibt es die Aufgabe schon als alte Seite?
+var pruefTimer = null;
+function pruefeAlt() {
+  clearTimeout(pruefTimer);
+  pruefTimer = setTimeout(function () {
+    var id = E.idVon({ jahr: $('jahr').value, teil: $('teil').value, nr: $('nr').value });
+    $('doppelt').style.display = 'none';
+    if (!id || $('teil').value === 'u') return;
+    fetch('aufgabe_' + id + '.html', { method: 'HEAD' }).then(function (r) {
+      if (r.ok) { $('doppelt').textContent = 'Hinweis: Diese Aufgabe gibt es schon als alte Seite (aufgabe_' + id + '.html). Du kannst sie trotzdem hinzufügen.'; $('doppelt').style.display = ''; }
+    }).catch(function () {});
+  }, 400);
+}
+['jahr', 'teil', 'nr'].forEach(function (id) { $(id).addEventListener('input', pruefeAlt); });
+
+// Speichern
+function formWerte() {
+  return { jahr: $('jahr').value, teil: $('teil').value, nr: $('nr').value, punkte: $('punkte').value, thema: themaWert(),
+    text: $('text').value, bilder: bilder.slice(), loesung: $('loesung').value, loesBilder: loesBilder.slice(), term: $('term').value, altId: altId };
+}
+function leeren(behalteKopf) {
+  var j = $('jahr').value, t = $('teil').value, th = themaWert(), n = $('nr').value;
+  $('form').reset();
+  bilder.length = 0; loesBilder.length = 0; altId = null;
+  minis($('minisAuf'), bilder); minis($('minisLoes'), loesBilder);
+  $('titel').textContent = 'Prüfungsaufgabe hinzufügen';
+  if (behalteKopf) {       // nächste Aufgabe desselben Jahres: Jahr, Teil und Thema bleiben, die Nummer zählt hoch
+    $('jahr').value = j; $('teil').value = t; setzeThema(th);
+    $('nr').value = /^\d+$/.test(n.trim()) ? String(Number(n) + 1) : '';
+  } else setzeThema('');
+  zeigeVorschau(); $('doppelt').style.display = 'none';
+}
+$('form').onsubmit = function (e) {
+  e.preventDefault();
+  $('speichern').disabled = true;
+  var nummer = $('nr').value, bearbeitet = !!altId;
+  E.speichere(formWerte()).then(function () {
+    var war = bearbeitet ? 'Änderung gespeichert.' : 'Gespeichert: ' + $('jahr').value + ' ' + E.TEILE[$('teil').value].kurz + '/' + nummer + '. Du kannst gleich die nächste Aufgabe eintragen.';
+    leeren(!bearbeitet);
+    if (bearbeitet) history.replaceState(null, '', 'aufgabe-neu.html');
+    meldung(war, 'ok');
+    liste(); kontoZeile();
+  }, function (f) { meldung(f.message, 'fehler'); }).then(function () { $('speichern').disabled = false; });
+};
+$('neu').onclick = function () { leeren(false); meldung(''); history.replaceState(null, '', 'aufgabe-neu.html'); };
+
+// Bearbeiten
+function lade(id) {
+  return E.hole(id).then(function (r) {
+    if (!r) { meldung('Diese Aufgabe gibt es nicht (mehr).', 'fehler'); return; }
+    altId = r.id;
+    $('jahr').value = r.jahr; $('teil').value = r.teil; $('nr').value = r.nr; $('punkte').value = r.punkte || '';
+    setzeThema(r.thema); $('text').value = r.text; $('loesung').value = r.loesung || ''; $('term').value = r.term || '';
+    bilder.length = 0; (r.bilder || []).forEach(function (b) { bilder.push(b); });
+    loesBilder.length = 0; (r.loesBilder || []).forEach(function (b) { loesBilder.push(b); });
+    minis($('minisAuf'), bilder); minis($('minisLoes'), loesBilder);
+    $('titel').textContent = 'Aufgabe bearbeiten: ' + E.titel(r);
+    zeigeVorschau(); window.scrollTo(0, 0);
+  });
+}
+
+// Liste
+function liste() {
+  return E.alle().then(function (l) {
+    var z = $('liste'); z.textContent = '';
+    if (!l.length) { var p = document.createElement('p'); p.className = 'hinweis'; p.textContent = 'Noch nichts hinzugefügt.'; z.appendChild(p); return; }
+    l.forEach(function (r) {
+      var reihe = document.createElement('div'); reihe.className = 'reihe';
+      var a = document.createElement('a'); a.className = 'e'; a.href = 'aufgabe-eigene.html?id=' + encodeURIComponent(r.id);
+      var l1 = document.createElement('b'); l1.textContent = E.titel(r);
+      var l2 = document.createElement('span'); l2.textContent = r.thema || '';
+      a.appendChild(l1); a.appendChild(l2);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'klein'; b.textContent = '✏️'; b.title = 'Bearbeiten'; b.setAttribute('aria-label', 'Bearbeiten');
+      b.onclick = function () { history.replaceState(null, '', 'aufgabe-neu.html?id=' + encodeURIComponent(r.id)); lade(r.id); };
+      var d = document.createElement('button'); d.type = 'button'; d.className = 'klein gefahr'; d.textContent = '🗑'; d.title = 'Löschen'; d.setAttribute('aria-label', 'Löschen');
+      d.onclick = function () {
+        if (!confirm(E.titel(r) + ' wirklich löschen?')) return;
+        E.loesche(r.id).then(liste);
+      };
+      reihe.appendChild(a); reihe.appendChild(b); reihe.appendChild(d); z.appendChild(reihe);
+    });
+  });
+}
+
+// Sicherung
+$('sicher').onclick = function () {
+  E.exportiere().then(function (t) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' }));
+    a.download = 'mathe-eigene-aufgaben.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  });
+};
+$('sicherDatei').onchange = function () {
+  var d = $('sicherDatei').files[0];
+  $('sicherDatei').value = '';
+  if (!d) return;
+  d.text().then(E.importiere).then(function (n) { meldung(n + ' Aufgabe(n) eingelesen.', 'ok'); liste(); },
+    function (f) { meldung(f.message, 'fehler'); });
+};
+
+// Konto-Hinweis
+function kontoZeile(zustand) {
+  var k = $('konto');
+  if (Sync && Sync.konto) k.textContent = '☁ Konto „' + Sync.konto.name + '“: ' + (zustand === 'fehler' ? 'Abgleich gerade nicht möglich, Aufgaben bleiben auf dem Gerät.' : 'wird auf deine Geräte abgeglichen.');
+  else { k.textContent = ''; k.appendChild(document.createTextNode('📱 Nur auf diesem Gerät. Zum Abgleichen im ')); var a = document.createElement('a'); a.href = 'blatt.html'; a.textContent = 'Heft'; k.appendChild(a); k.appendChild(document.createTextNode(' anmelden.')); }
+}
+kontoZeile();
+window.addEventListener('eigene-aufgaben', liste);
+
+var id = new URLSearchParams(location.search).get('id');
+zeigeVorschau();
+liste().then(function () { return id ? lade(id) : null; });
+E.gleicheAb().then(function () { kontoZeile(); }, function () { kontoZeile('fehler'); });
+})();
+</script>
+</body>
+</html>
