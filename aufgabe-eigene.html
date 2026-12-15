@@ -64,6 +64,7 @@ function zeige() {
   });
 }
 window.addEventListener('eigene-aufgaben', zeige);
+E.gleicheAb().catch(function () {});   // Änderungen von anderen Geräten holen (zeichnet dann neu)
 if (!id) $('fehler').textContent = 'Es fehlt die Angabe, welche Aufgabe gezeigt werden soll.'; else zeige();
 })();
 </script>
