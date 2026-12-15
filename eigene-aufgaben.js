@@ -127,7 +127,7 @@ function abgleich() {
   var kid = Sync.konto.id, s = scope(), basis = '/rest/v1/pruef_aufgaben';
   return Promise.all([Sync.rest(basis + '?select=id,ts:inhalt->>ts&user_id=eq.' + kid), alleRoh()]).then(function (erg) {
     var fern = {}, lok = {}, hoch = [], runter = [], gleich = [];
-    erg[0].forEach(function (r) { fern[r.id] = Number(r.ts) || 0; });
+    erg[0].forEach(function (r) { if (r.id.charAt(0) !== '_') fern[r.id] = Number(r.ts) || 0; });   // „_…“ sind Zeilen anderer Funktionen (Fortschritt)
     erg[1].forEach(function (r) { if (r.scope === s) lok[r.id] = r; });
     Object.keys(lok).forEach(function (id) {
       var r = lok[id];

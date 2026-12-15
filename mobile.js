@@ -4,6 +4,12 @@
   var th = document.createElement('script');
   th.src = 'thema.js';
   document.head.appendChild(th);
+  // Lernfortschritt: Leiste „erledigt / nochmal üben“ auf den Aufgabenseiten
+  if (window.top === window.self && /\/((aufgabe|loesung|strategie)_\d{4}_[^\/]*|\d{4}_(?!uebersicht)[a-z0-9_]+)\.html$/i.test(location.pathname)) {
+    var fp = document.createElement('script');
+    fp.src = 'fortschritt.js';
+    document.head.appendChild(fp);
+  }
   if (Math.min(screen.width, screen.height) >= 600) return;
   var d = document;
   var m = d.createElement('meta');
