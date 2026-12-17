@@ -796,6 +796,16 @@ function masseOeffnen(pt) {
   masseFelderLegen();
   neuZeichnen();
 }
+$('funktion').onclick = function () {
+  var systeme = seite().striche.filter(function (s) { return s.form === 'koordinaten'; });
+  if (!systeme.length) { alert('Zeichne zuerst ein Koordinatensystem (unter „Funktionen“).'); return; }
+  var term = prompt('Funktionsterm, z. B. 2x+1 oder x²-4x+3\ny =');
+  if (!term || !term.trim()) return;
+  try { Formen.pruefeTerm(term); } catch (e) { alert(e.message); return; }
+  var k = systeme[systeme.length - 1];
+  uebernimm({ a: kennung, form: 'funktion', g: k.g, term: term.trim().slice(0, 80), farbe: farbe,
+    dicke: Number($('dicke').value), p: k.p });
+};
 function masseEnde() {
   if (!masseForm) return;
   masseSpeichern();
